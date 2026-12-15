@@ -116,5 +116,17 @@
     "account_aliases": {
       "1369614 B.C. LTD. (BD Engine Brake)": "BD Engine Brake"
     }
+  },
+  "beta": {
+    "name": "Beta Bionics",
+    "domain": "betabionics.com",
+    "download": true,
+    "meta_account_id": "1030478554590813",
+    "account_prefix": "",
+    "source": "api",
+    "login_customer_id": "9923720096",
+    "mcc_id": "9923720096",
+    "customer_ids": ["9296113127"],
+    "slug": "betabionics"
   }
 }
