@@ -677,7 +677,17 @@ function mPreview(ad,c){
   if(c.placed){const m=slotMedia(ad,state.mplace==="story"?"story":"feed");if(m)c=Object.assign({},c,{media:m.media,img:m.img,url:m.url})}
   return({fb:fbFeed,ig:igFeed,story:igStory}[state.mplace]||fbFeed)(ad,c);
 }
-function mPlacementText(ad){const p=ad.placements||{};return p.automatic?"Automatic placements (Facebook, Instagram, Messenger, Audience Network)":(p.networks||[]).map(n=>MNET[n]||n).join(", ")}
+const MPOS={feed:"Facebook Feed",story:"Facebook Stories",facebook_reels:"Facebook Reels",facebook_reels_overlay:"Facebook Reels overlay",video_feeds:"Facebook video feeds",marketplace:"Marketplace",right_hand_column:"Right column",search:"Facebook search",instream_video:"In-stream video",profile_feed:"Facebook profile feed","ig:stream":"Instagram Feed","ig:story":"Instagram Stories","ig:reels":"Instagram Reels","ig:explore":"Instagram Explore","ig:explore_home":"Instagram Explore home","ig:profile_feed":"Instagram profile feed","ig:ig_search":"Instagram search"};
+function mPlacementText(ad){const p=ad.placements||{};if(p.automatic)return "Automatic placements (Facebook, Instagram, Messenger, Audience Network)";const pos=(p.positions||[]).map(x=>MPOS[x]||x.replace(/^ig:/,"Instagram ").replace(/_/g," "));return pos.length?pos.join(", "):(p.networks||[]).map(n=>MNET[n]||n).join(", ")}
+// which of the three preview tabs the ad set runs in (Advantage+ placements: all); a network with no positions named runs in all of its positions
+function mTabs(ad){
+  const all=[["fb","Facebook feed"],["ig","Instagram feed"],["story","Instagram Story"]],p=ad.placements||{};
+  if(p.automatic||!(p.networks||[]).length)return all;
+  const pos=p.positions||[],fb=pos.filter(x=>!x.startsWith("ig:")),ig=pos.filter(x=>x.startsWith("ig:")).map(x=>x.slice(3)),nets=p.networks;
+  const f=(on,list,names)=>on&&(!list.length||names.some(n=>list.includes(n)));
+  const ok={fb:f(nets.includes("facebook"),fb,["feed"]),ig:f(nets.includes("instagram"),ig,["stream"]),story:f(nets.includes("instagram"),ig,["story","reels"])||f(nets.includes("facebook"),fb,["story","facebook_reels"])};
+  const keep=all.filter(t=>ok[t[0]]);return keep.length?keep:all}
+const MFMTTAB={MOBILE_FEED_STANDARD:"fb",INSTAGRAM_STANDARD:"ig",INSTAGRAM_STORY:"story"};
 const mOn=a=>a.status==="ACTIVE";
 function mStatus(a){const s=(a.status||"").toLowerCase().replace(/_/g," ").replace("adset","ad set");return s.charAt(0).toUpperCase()+s.slice(1)}
 function mFiltered(){
@@ -695,7 +705,7 @@ function mRenderList(list){
 }
 function mPreviewButtons(ad){
   if(!(ad.previews||[]).length)return "";
-  return `<div class="glinks"><span class="gl-lab">Meta's own preview${ad.previews.length>1?"s":""}</span>${ad.previews.map(p=>`<a class="glink" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.label)} ↗</a>`).join("")}<span class="gl-n">links last about a day and are renewed with each refresh</span></div>`;
+  return `<div class="glinks"><span class="gl-lab">Meta's own preview${ad.previews.length>1?"s":""}</span>${ad.previews.filter(p=>!MFMTTAB[p.format]||mTabs(ad).some(t=>t[0]===MFMTTAB[p.format])).map(p=>`<a class="glink" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.label)} ↗</a>`).join("")}<span class="gl-n">links last about a day and are renewed with each refresh</span></div>`;
 }
 function mAssets(ad){
   const cards=ad.cards.map(k=>({x:k.headline||"(no headline)",l:[k.description,k.link?domainOf(k.link):""].filter(Boolean)}));
@@ -728,6 +738,7 @@ function mRenderDetail(){
   const ad=mads.find(a=>a.id===state.sel);
   if(!ad){el.innerHTML=`<div class="panel empty">${mads.length?"Pick an ad on the left to see its previews.":"There are no running or paused Meta ads in this account."}</div>`;return}
   const combos=mCombos(ad);if(state.combo>=combos.length)state.combo=0;
+  if(!mTabs(ad).some(t=>t[0]===state.mplace))state.mplace=mTabs(ad)[0][0];
   const c=combos[state.combo];
   const slotNote=ad.slots&&ad.slots.story&&ad.slots.feed?" It has its own picture for Stories and Reels, shown in the Instagram Story preview.":"";
   const textNote=combos.length>1&&ad.format!=="flexible"?` Meta tries its ${ad.primary.length>1?ad.primary.length+" primary texts":""}${ad.primary.length>1&&ad.headline.length>1?" and ":""}${ad.headline.length>1?ad.headline.length+" headlines":""} on each person and does not report which one it shows, so the list on the right steps through them.`:"";
@@ -746,7 +757,7 @@ function mRenderDetail(){
     <div class="note real">${note}</div>
   </div>
   <div class="panel">
-    <div class="phead"><h3>Preview</h3><div class="bar">${seg("mplace",[["fb","Facebook feed"],["ig","Instagram feed"],["story","Instagram Story"]])}</div></div>
+    <div class="phead"><h3>Preview</h3><div class="bar">${seg("mplace",mTabs(ad))}</div></div>
     ${mPreviewButtons(ad)}
     <div class="pgrid">
       <div><div class="stage">${mPreview(ad,c)}</div>
