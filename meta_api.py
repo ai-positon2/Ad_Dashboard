@@ -341,6 +341,19 @@ def _preview_src(body):
     return unescape(m.group(1)) if m else ""
 
 
+PAGE_SIZES = (50, 20, 8, 3)    # ads asked for at a time; Meta answers "reduce the amount of data" for accounts with large ads, so a smaller page is tried
+
+
+def read_ads(api, act, fields, sizes=PAGE_SIZES):
+    """The account's ads with these fields, on a smaller page each time Meta says the request is too big."""
+    for i, n in enumerate(sizes):
+        try:
+            return api.pages(act + "/ads", {"fields": fields, "effective_status": json.dumps(STATUSES), "limit": n})
+        except RuntimeError as e:
+            if i == len(sizes) - 1 or "reduce the amount of data" not in str(e).lower():
+                raise
+
+
 def pull(client):
     act = act_of(client.get("meta_account_id"))
     if not act:
@@ -348,10 +361,10 @@ def pull(client):
     api, log, t0 = Api(), [], time.time()
     account = api.get(act, {"fields": "name,currency,account_status"})
     try:
-        ads = api.pages(act + "/ads", {"fields": EXTRA_FIELDS, "effective_status": json.dumps(STATUSES), "limit": 50})
+        ads = read_ads(api, act, EXTRA_FIELDS)
     except RuntimeError as e:
         log.append("The Advantage+, optimization and partnership-ad settings could not be read (%s), so they are not shown" % str(e)[:160])
-        ads = api.pages(act + "/ads", {"fields": AD_FIELDS, "effective_status": json.dumps(STATUSES), "limit": 50})
+        ads = read_ads(api, act, AD_FIELDS)
     if not ads:  # say what the account does hold, so "no ads" is not mistaken for a broken read
         seen = _soft(log, "The ad statuses", lambda: api.pages(act + "/ads", {"fields": "effective_status", "limit": 200}, limit=2000), [])
         by = {}

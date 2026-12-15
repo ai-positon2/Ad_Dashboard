@@ -241,3 +241,32 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_ads_are_read_on_smaller_pages_when_meta_says_reduce_the_data():
+    import meta_api as m
+    asked = []
+
+    class Api:
+        def pages(self, path, params, limit=300):
+            asked.append(params["limit"])
+            if params["limit"] > 8:
+                raise RuntimeError("Meta answered 500: Please reduce the amount of data you're asking for, then retry your request")
+            return [{"id": "1"}]
+
+    assert m.read_ads(Api(), "act_1", "id") == [{"id": "1"}]
+    assert asked == [50, 20, 8]
+
+
+def test_another_meta_error_is_not_retried_smaller():
+    import meta_api as m
+
+    class Api:
+        def pages(self, path, params, limit=300):
+            raise RuntimeError("Meta answered 400: Invalid parameter")
+
+    try:
+        m.read_ads(Api(), "act_1", "id")
+        assert False
+    except RuntimeError as e:
+        assert "Invalid parameter" in str(e)
