@@ -29,11 +29,13 @@ from html import unescape
 import gads_api
 
 GRAPH = "https://graph.facebook.com/" + os.environ.get("META_API_VERSION", "v23.0").strip()
-CACHE_VERSION = 8              # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too
+CACHE_VERSION = 9              # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too; 9: previews only for the placements the ad set runs in, with Reels and Facebook Story
 # the ads read: running, paused at any level, and waiting on review; archived and deleted ones are left out
 STATUSES = ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "IN_PROCESS", "WITH_ISSUES", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"]
 MAX_ADS = 300
 PREVIEW_FORMATS = (("MOBILE_FEED_STANDARD", "Facebook feed"), ("INSTAGRAM_STANDARD", "Instagram feed"), ("INSTAGRAM_STORY", "Instagram Story"))
+# with placements chosen by hand, Meta is asked only for the previews of the placements the ad set runs in (its targeting names them: facebook_positions, instagram_positions)
+EXTRA_PREVIEWS = (("INSTAGRAM_REELS", "Instagram Reels"), ("FACEBOOK_STORY_MOBILE", "Facebook Story"), ("FACEBOOK_REELS_MOBILE", "Facebook Reels"))
 AD_FIELDS = ("id,name,effective_status,created_time,campaign{id,name,objective},adset{id,name,targeting},"
              "creative{id,name,object_type,title,body,image_url,image_hash,thumbnail_url,video_id,call_to_action_type,link_url,"
              "object_story_spec,asset_feed_spec,instagram_permalink_url,effective_object_story_id}")
@@ -319,6 +321,20 @@ def optimization(ad):
             "shopping": str(camp.get("smart_promotion_type") or "").upper() == "AUTOMATED_SHOPPING_ADS"}
 
 
+def preview_formats(pl):
+    """(ad_format, label) pairs worth asking Meta for, from placements(): Advantage+ placements keep the three standard previews; manual ones only those the ad set runs in."""
+    if pl["automatic"]:
+        return list(PREVIEW_FORMATS)
+    nets = pl["networks"]
+    fb = [p for p in pl["positions"] if not p.startswith("ig:")]
+    ig = [p[3:] for p in pl["positions"] if p.startswith("ig:")]
+    fbok = lambda *n: "facebook" in nets and (not fb or any(x in fb for x in n))          # noqa: E731 (no positions named for a network: all of them)
+    igok = lambda *n: "instagram" in nets and (not ig or any(x in ig for x in n))         # noqa: E731
+    want = {"MOBILE_FEED_STANDARD": fbok("feed"), "INSTAGRAM_STANDARD": igok("stream"), "INSTAGRAM_STORY": igok("story"),
+            "INSTAGRAM_REELS": igok("reels"), "FACEBOOK_STORY_MOBILE": fbok("story"), "FACEBOOK_REELS_MOBILE": fbok("facebook_reels")}
+    return [(f, l) for f, l in PREVIEW_FORMATS + EXTRA_PREVIEWS if want.get(f)] or list(PREVIEW_FORMATS)
+
+
 def placements(adset):
     t = (adset or {}).get("targeting") or {}
     chosen = [str(p).lower() for p in t.get("publisher_platforms") or []]
@@ -400,9 +416,11 @@ def pull(client):
         ig = got.get("instagram_business_account") or {}
         return pid, {"name": got.get("name") or "", "picture": ((got.get("picture") or {}).get("data") or {}).get("url") or "", "ig": ig.get("username") or "", "igPicture": ig.get("profile_picture_url") or ""}
 
+    adset_of = {a.get("id"): a.get("adset") for a in ads}
+
     def previews(ad_id):
         out = []
-        for fmt, label in PREVIEW_FORMATS:
+        for fmt, label in preview_formats(placements(adset_of.get(ad_id))):
             try:
                 rows = api.get(ad_id + "/previews", {"ad_format": fmt}).get("data") or []
                 src = _preview_src(rows[0].get("body") if rows else "")

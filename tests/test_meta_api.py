@@ -270,3 +270,24 @@ def test_another_meta_error_is_not_retried_smaller():
         assert False
     except RuntimeError as e:
         assert "Invalid parameter" in str(e)
+
+
+def test_a_story_and_reels_only_ad_set_is_asked_for_story_and_reels_previews_not_feeds():
+    import meta_api as m
+    pl = m.placements({"targeting": {"publisher_platforms": ["facebook", "instagram"], "facebook_positions": ["story", "facebook_reels"], "instagram_positions": ["story", "reels"]}})
+    got = [f for f, _ in m.preview_formats(pl)]
+    assert got == ["INSTAGRAM_STORY", "INSTAGRAM_REELS", "FACEBOOK_STORY_MOBILE", "FACEBOOK_REELS_MOBILE"]
+    assert "MOBILE_FEED_STANDARD" not in got and "INSTAGRAM_STANDARD" not in got
+
+
+def test_advantage_plus_placements_keep_the_three_standard_previews():
+    import meta_api as m
+    assert [f for f, _ in m.preview_formats(m.placements({"targeting": {}}))] == ["MOBILE_FEED_STANDARD", "INSTAGRAM_STANDARD", "INSTAGRAM_STORY"]
+
+
+def test_a_network_with_no_positions_named_runs_in_all_of_its_positions():
+    import meta_api as m
+    pl = m.placements({"targeting": {"publisher_platforms": ["instagram"], "instagram_positions": ["stream"]}})
+    assert [f for f, _ in m.preview_formats(pl)] == ["INSTAGRAM_STANDARD"]
+    pl = m.placements({"targeting": {"publisher_platforms": ["facebook", "instagram"], "instagram_positions": ["stream"]}})
+    assert "MOBILE_FEED_STANDARD" in [f for f, _ in m.preview_formats(pl)]
