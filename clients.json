@@ -126,6 +126,7 @@
     "source": "api",
     "login_customer_id": "9923720096",
     "mcc_id": "9923720096",
+    "copy_allow": ["Dexcom", "iLet"],
     "customer_ids": ["9296113127"],
     "slug": "betabionics"
   }
