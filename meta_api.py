@@ -94,6 +94,26 @@ def act_of(v):
     return "act_" + d if d else ""
 
 
+def wanted(client):
+    """A client is set up for Meta when clients.json gives its ad account id, or a name to find the account by."""
+    c = client or {}
+    return bool(act_of(c.get("meta_account_id")) or c.get("meta_account_name"))
+
+
+def resolve_act(api, client):
+    """The ad account: clients.json `meta_account_id`, else the one account this token can see whose name holds `meta_account_name`."""
+    act = act_of((client or {}).get("meta_account_id"))
+    if act:
+        return act
+    want = str((client or {}).get("meta_account_name") or "").strip().lower()
+    if not want:
+        raise RuntimeError("no meta_account_id for this client")
+    hits = [a for a in api.pages("me/adaccounts", {"fields": "name,account_id", "limit": 200}, limit=1000) if want in str(a.get("name") or "").lower()]
+    if len(hits) != 1:
+        raise RuntimeError("%s ad accounts on this token have a name with \"%s\" in it; set meta_account_id in clients.json" % ("No" if not hits else str(len(hits)), want))
+    return act_of(hits[0].get("account_id") or hits[0].get("id"))
+
+
 class Api:
     """Graph API GETs with paging, a retry on Meta's rate limits and a request counter. Errors name Meta's own message, never the token."""
 
@@ -391,10 +411,10 @@ def account_hold(account):
 
 
 def pull(client):
-    act = act_of(client.get("meta_account_id"))
-    if not act:
+    if not wanted(client):
         raise RuntimeError("no meta_account_id for this client")
     api, log, t0 = Api(), [], time.time()
+    act = resolve_act(api, client)
     account = api.get(act, {"fields": "name,currency,account_status,disable_reason"})
     try:
         ads = read_ads(api, act, EXTRA_FIELDS)
@@ -498,7 +518,8 @@ def load_or_pull(key, client, forced=False):
             cached = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             cached = None
-    if cached and (cached.get("version") != CACHE_VERSION or cached.get("account", {}).get("id") != act_of(client.get("meta_account_id"))):
+    fixed = act_of(client.get("meta_account_id"))
+    if cached and (cached.get("version") != CACHE_VERSION or (fixed and cached.get("account", {}).get("id") != fixed)):
         cached = None
     age = time.time() - cached.get("pulledTs", 0) if cached else None
     forced = forced or os.environ.get("GADS_FORCE") == "1"

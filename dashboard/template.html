@@ -1308,6 +1308,14 @@ function render(){
 $("#f-campaign").onchange=e=>{state.campaign=e.target.value;render()};
 $("#f-q").oninput=e=>{state.q=e.target.value;render()};
 $("#f-unserved").onchange=e=>{state.unserved=e.target.checked;render()};
+/* A comment link to an ad this build does not hold (it was removed in Google Ads, or is not in the last read): say so and show what was said, instead of opening some other ad. */
+function showGoneAd(id){
+  const bar=document.createElement("div");bar.className="merr gone";bar.style.margin="10px 16px";
+  bar.innerHTML=`<b>Ad ${esc(id)} is not on this dashboard.</b> It was removed in Google Ads or is not in the latest read, so it cannot be opened here. Refresh from Google Ads if it should be there. <span class="gcm"></span>`;
+  const nav=document.querySelector('nav[aria-label="Filters"]');(nav&&nav.parentNode?nav.parentNode.insertBefore(bar,nav.nextSibling):document.body.prepend(bar));
+  (async()=>{for(const u of CAPI){try{const r=await fetch(u+"?ad="+encodeURIComponent(id));if(!r.ok)continue;const l=(await r.json()).comments||[];
+    if(l.length)bar.querySelector(".gcm").innerHTML="<br>Comments on it: "+l.slice().reverse().map(c=>`<i>${esc(c.name)}</i>: ${esc(c.text)}`).join(" &nbsp;·&nbsp; ");return}catch(e){}}})();
+}
 /* the comment emails link #ad-<comment key>: #ad-meta:<id>, #ad-rd:<id> and #ad-gpt:<id> open that platform's ad */
 const hash=(()=>{let h=location.hash;try{h=decodeURIComponent(h)}catch(e){}return h.replace(/^#ad-meta:/,"#meta-").replace(/^#ad-rd:/,"#reddit-").replace(/^#ad-gpt:/,"#gpt-")})();
 const hm=hash.match(/^#ad-(.+)$/),mm=hash.match(/^#meta-(.+)$/),gm=hash.match(/^#gpt-(.+)$/),rm=hash.match(/^#reddit-(.+)$/);
@@ -1316,6 +1324,7 @@ else if(mm&&hasMeta){state.plat="meta";const m=mads.find(a=>a.rawId===mm[1]);if(
 else if(gm&&hasGpt){state.plat="gpt";const g=gptAds.find(a=>a.rawId===gm[1]);if(g){state.sel=g.id;if(g.status!=="active")state.gstat="All"}}
 else if(rm&&hasReddit){state.plat="reddit";const r=rdAds.find(a=>a.rawId===rm[1]);if(r){state.sel=r.id;if(r.status!=="active")state.rstat="All"}}
 else if(hm&&ads.some(a=>a.id===hm[1]))state.sel=hm[1];
+else if(hm)showGoneAd(hm[1]);
 else if(hasMeta&&store.get("plat","google")==="meta")state.plat="meta";
 else if(hasGpt&&store.get("plat","google")==="gpt")state.plat="gpt";
 else if(hasReddit&&store.get("plat","google")==="reddit")state.plat="reddit";

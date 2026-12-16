@@ -37,6 +37,10 @@
   "mchale": {
     "name": "McHale Landscaping",
     "hide_copy_check": true,
+    "meta_account_name": "McHale",
+    "reddit_ads": true,
+    "chatgpt_ads": true,
+    "chatgpt_key_env": "MCHALE_OPENAI_ADS_API_KEY",
     "sheet_id": "1bUPZFes-tXHULtpCW0Ww0YrFQ0LRWnKoxFLRXlG_c5w",
     "domain": "mchalelandscape.com",
     "account_prefix": "",

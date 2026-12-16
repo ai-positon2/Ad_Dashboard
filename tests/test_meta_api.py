@@ -313,3 +313,27 @@ def test_a_pull_carries_the_hold_into_the_account():
     finally:
         meta_api.Api = orig
     assert out["account"]["payment"] and "payment issue" in out["account"]["hold"]
+
+
+class Accounts:
+    def __init__(self, names):
+        self.names = names
+
+    def pages(self, path, params, limit=0):
+        assert path == "me/adaccounts"
+        return [{"name": n, "account_id": str(100 + i)} for i, n in enumerate(self.names)]
+
+
+def test_a_client_without_an_account_id_is_found_by_a_name_in_the_token_s_accounts():
+    c = {"meta_account_name": "McHale"}
+    assert meta_api.wanted(c) and not meta_api.wanted({}) and meta_api.wanted({"meta_account_id": "5"})
+    assert meta_api.resolve_act(Accounts(["Other Co", "McHale Landscape Design"]), c) == "act_101"
+    assert meta_api.resolve_act(Accounts(["x"]), {"meta_account_id": "55"}) == "act_55"      # an id given wins, no lookup
+
+
+def test_a_name_that_matches_no_account_or_several_is_an_error_naming_the_fix():
+    import pytest
+    c = {"meta_account_name": "McHale"}
+    for names in (["Other"], ["McHale A", "McHale B"]):
+        with pytest.raises(RuntimeError, match="meta_account_id"):
+            meta_api.resolve_act(Accounts(names), c)
