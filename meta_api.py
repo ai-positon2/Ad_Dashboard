@@ -29,7 +29,7 @@ from html import unescape
 import gads_api
 
 GRAPH = "https://graph.facebook.com/" + os.environ.get("META_API_VERSION", "v23.0").strip()
-CACHE_VERSION = 9              # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too; 9: previews only for the placements the ad set runs in, with Reels and Facebook Story
+CACHE_VERSION = 10             # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too; 9: previews only for the placements the ad set runs in, with Reels and Facebook Story
 # the ads read: running, paused at any level, and waiting on review; archived and deleted ones are left out
 STATUSES = ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "IN_PROCESS", "WITH_ISSUES", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"]
 MAX_ADS = 300
@@ -370,12 +370,32 @@ def read_ads(api, act, fields, sizes=PAGE_SIZES):
                 raise
 
 
+STATUS_WORDS = {2: "disabled", 3: "unsettled (a payment failed)", 7: "under risk review", 8: "settling a payment", 9: "in a grace period for a payment", 100: "pending closure", 101: "closed", 202: "closed"}
+PAYMENT_CODES = (3, 9)           # Meta holds the ads until the payment goes through
+NOT_RUNNING = (2, 3, 7, 9, 100, 101, 202)
+
+
+def account_hold(account):
+    """{"hold": text, "payment": bool} when Meta's status for the ad account means none of its ads run (else hold is ""): a payment problem is named as one."""
+    try:
+        code = int(account.get("account_status"))
+    except (TypeError, ValueError):
+        return {"hold": "", "payment": False}
+    why = account.get("disable_reason")
+    pay = code in PAYMENT_CODES or (code != 1 and str(why) == "3")
+    if pay:
+        return {"hold": "This ad account is on hold because of a payment issue (Meta lists it as %s). Its ads are not running until the payment is settled in Meta Billing." % STATUS_WORDS.get(code, "stopped over a payment"), "payment": True}
+    if code in NOT_RUNNING:
+        return {"hold": "This ad account is not running: Meta lists it as %s." % STATUS_WORDS[code], "payment": False}
+    return {"hold": "", "payment": False}
+
+
 def pull(client):
     act = act_of(client.get("meta_account_id"))
     if not act:
         raise RuntimeError("no meta_account_id for this client")
     api, log, t0 = Api(), [], time.time()
-    account = api.get(act, {"fields": "name,currency,account_status"})
+    account = api.get(act, {"fields": "name,currency,account_status,disable_reason"})
     try:
         ads = read_ads(api, act, EXTRA_FIELDS)
     except RuntimeError as e:
@@ -464,7 +484,7 @@ def pull(client):
     print(f"Meta API: {act}, {len(out_ads)} ads ({sum(a['status'] == 'ACTIVE' for a in out_ads)} active), {api.requests} requests, {time.time() - t0:.0f}s")
     for m in log:
         print("  !", m)
-    return {"version": CACHE_VERSION, "pulledAt": now, "pulledTs": time.time(), "account": {"id": act, "name": account.get("name") or act, "currency": account.get("currency") or ""},
+    return {"version": CACHE_VERSION, "pulledAt": now, "pulledTs": time.time(), "account": dict({"id": act, "name": account.get("name") or act, "currency": account.get("currency") or ""}, **account_hold(account)),
             "ads": out_ads, "log": log, "requests": api.requests}
 
 

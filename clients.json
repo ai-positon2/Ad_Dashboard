@@ -36,6 +36,7 @@
   },
   "mchale": {
     "name": "McHale Landscaping",
+    "hide_copy_check": true,
     "sheet_id": "1bUPZFes-tXHULtpCW0Ww0YrFQ0LRWnKoxFLRXlG_c5w",
     "domain": "mchalelandscape.com",
     "account_prefix": "",

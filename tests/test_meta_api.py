@@ -164,7 +164,7 @@ def test_a_pull_reads_ads_pictures_videos_page_and_previews(monkeypatch=None):
         out = meta_api.pull({"meta_account_id": "261215873024315"})
     finally:
         meta_api.Api = orig
-    assert out["account"] == {"id": "act_261215873024315", "name": "Soteri Skin", "currency": "USD"} and [a["id"] for a in out["ads"]] == ["1", "2"] and out["log"] == []
+    assert out["account"] == {"id": "act_261215873024315", "name": "Soteri Skin", "currency": "USD", "hold": "", "payment": False} and [a["id"] for a in out["ads"]] == ["1", "2"] and out["log"] == []
     img, vid = out["ads"]
     assert img["images"] == ["https://scontent.x/h1.jpg"] and img["ctaText"] == "Book now" and img["page"]["ig"] == "soteriskin" and img["placements"]["automatic"] is True
     assert img["previews"][0] == {"format": "MOBILE_FEED_STANDARD", "label": "Facebook feed", "url": "https://www.facebook.com/ads/api/preview_iframe.php?d=AQ&t=AQ"} and len(img["previews"]) == 3
@@ -291,3 +291,25 @@ def test_a_network_with_no_positions_named_runs_in_all_of_its_positions():
     assert [f for f, _ in m.preview_formats(pl)] == ["INSTAGRAM_STANDARD"]
     pl = m.placements({"targeting": {"publisher_platforms": ["facebook", "instagram"], "instagram_positions": ["stream"]}})
     assert "MOBILE_FEED_STANDARD" in [f for f, _ in m.preview_formats(pl)]
+
+
+def test_an_account_on_a_payment_hold_is_said_not_to_run_and_a_normal_one_is_not_flagged():
+    h = meta_api.account_hold({"account_status": 3, "disable_reason": 0})
+    assert h["payment"] and "payment issue" in h["hold"] and "not running" in h["hold"]
+    assert meta_api.account_hold({"account_status": 9})["payment"] and meta_api.account_hold({"account_status": 2, "disable_reason": 3})["payment"]
+    d = meta_api.account_hold({"account_status": 2, "disable_reason": 1})
+    assert d["hold"].startswith("This ad account is not running") and not d["payment"]
+    assert meta_api.account_hold({"account_status": 1, "disable_reason": 0}) == {"hold": "", "payment": False} and meta_api.account_hold({})["hold"] == ""
+
+
+def test_a_pull_carries_the_hold_into_the_account():
+    class Held(FakeGraph):
+        def get(self, path, params=None):
+            return {"name": "Beta", "currency": "USD", "account_status": 3, "disable_reason": 0} if path == "act_261215873024315" else super().get(path, params)
+    orig = meta_api.Api
+    meta_api.Api = lambda: Held()
+    try:
+        out = meta_api.pull({"meta_account_id": "261215873024315"})
+    finally:
+        meta_api.Api = orig
+    assert out["account"]["payment"] and "payment issue" in out["account"]["hold"]
