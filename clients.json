@@ -42,7 +42,7 @@
     "reddit_ads": true,
     "reddit_account_id": "a2_jru3thtl3w3k",
     "chatgpt_ads": true,
-    "chatgpt_key_env": "MCHALE_OPENAI_ADS_API_KEY",
+    "chatgpt_key_env": "OPENAI_ADS_API_KEY_McHale",
     "sheet_id": "1bUPZFes-tXHULtpCW0Ww0YrFQ0LRWnKoxFLRXlG_c5w",
     "domain": "mchalelandscape.com",
     "account_prefix": "",
