@@ -418,6 +418,7 @@ dialog.sum::backdrop{background:rgb(8 10 14 / .55)}
 .landing td.num{text-align:right;font-variant-numeric:tabular-nums}
 .landing td.wrapc{min-width:220px}
 .merr{font-size:13.5px;padding:12px 14px;border-radius:8px;background:var(--s-average-bg);color:var(--s-average)}
+.mhold{margin:0 0 10px;background:var(--s-poor-bg);color:var(--s-poor)}
 </style>
 
 <div class="wrap">
@@ -612,7 +613,7 @@ const MNET={facebook:"Facebook",instagram:"Instagram",messenger:"Messenger",audi
 const MLIMIT={primary:125,headline:40,description:30};  /* Meta's recommended lengths: longer text is cut with "See more" */
 const mads=((META&&META.ads)||[]).map(a=>Object.assign({},a,{rawId:a.id,id:"meta:"+a.id,
   title:a.name||(a.headline||[])[0]||a.adset,text:[a.name,a.campaign,a.adset,...(a.primary||[]),...(a.headline||[]),...(a.description||[])].join(" ").toLowerCase()}));
-Object.assign(state,{plat:"google",mfmt:"All",mstat:mads.some(a=>a.status==="ACTIVE")?"active":"All",mplace:store.get("mplace","fb")});
+Object.assign(state,{plat:"google",mfmt:"All",mstat:!(META&&META.account&&META.account.hold)&&mads.some(a=>a.status==="ACTIVE")?"active":"All",mplace:store.get("mplace","fb")});
 function findAd(id){return ads.find(a=>a.id===id)||mads.find(a=>a.id===id)||gptAds.find(a=>a.id===id)||rdAds.find(a=>a.id===id)}
 function mCombos(ad){
   if(!ad._mc){
@@ -688,8 +689,9 @@ function mTabs(ad){
   const ok={fb:f(nets.includes("facebook"),fb,["feed"]),ig:f(nets.includes("instagram"),ig,["stream"]),story:f(nets.includes("instagram"),ig,["story","reels"])||f(nets.includes("facebook"),fb,["story","facebook_reels"])};
   const keep=all.filter(t=>ok[t[0]]);return keep.length?keep:all}
 const MFMTTAB={MOBILE_FEED_STANDARD:"fb",INSTAGRAM_STANDARD:"ig",INSTAGRAM_STORY:"story"};
-const mOn=a=>a.status==="ACTIVE";
-function mStatus(a){const s=(a.status||"").toLowerCase().replace(/_/g," ").replace("adset","ad set");return s.charAt(0).toUpperCase()+s.slice(1)}
+const mHold=(META&&META.account&&META.account.hold)||"";
+const mOn=a=>a.status==="ACTIVE"&&!mHold;
+function mStatus(a){if(mHold&&a.status==="ACTIVE")return META.account.payment?"Not running: payment issue":"Not running: account on hold";const s=(a.status||"").toLowerCase().replace(/_/g," ").replace("adset","ad set");return s.charAt(0).toUpperCase()+s.slice(1)}
 function mFiltered(){
   const q=state.q.trim().toLowerCase();
   return mads.filter(a=>(state.campaign==="All"||a.campaign===state.campaign)&&(state.mfmt==="All"||a.format===state.mfmt)&&(state.mstat==="All"||(state.mstat==="active")===mOn(a))&&(!q||a.text.includes(q)));
@@ -778,6 +780,7 @@ function mRender(){
   const list=mFiltered();
   if(!list.some(a=>a.id===state.sel))state.sel=(list[0]||{}).id||null;
   mRenderList(list);mRenderDetail();
+  if(mHold){const b=`<div class="merr mhold"><b>${META.account.payment?"Payment issue":"Account not running"}</b> · ${esc(mHold)}</div>`;$("#list").insertAdjacentHTML("afterbegin",b);$("#detail").insertAdjacentHTML("afterbegin",b)}
   try{history.replaceState(null,"",state.sel?"#meta-"+state.sel.replace(/^meta:/,""):location.pathname+location.search)}catch(e){}
 }
 $("#f-mstat").onclick=e=>{const b=e.target.closest("button");if(b){state.mstat=b.dataset.v;render()}};
