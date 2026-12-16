@@ -80,6 +80,12 @@ def refresh_page(prefix):
             f'<p><a href="{prefix}">Back to the dashboard now</a></p>').encode()
 
 
+def code_changed_at():
+    """When the code and settings a page is built from last changed: a deploy puts fresh files on the server, so a saved page older than this was built by the previous release."""
+    files = list(ROOT.glob("*.py")) + [ROOT / "clients.json", ROOT / "dashboard" / "template.html"]
+    return max((f.stat().st_mtime for f in files if f.exists()), default=0.0)
+
+
 class Site:
     """One dashboard: its own build output, status, summary cache, comments key and password."""
 
@@ -99,6 +105,8 @@ class Site:
         """A build on disk (persistent volume) that is still fresh is served as is; otherwise build straight away."""
         page = self.dist / "index.html"
         self.next_build = page.stat().st_mtime + REBUILD_HOURS * 3600 if page.exists() else 0.0
+        if page.exists() and page.stat().st_mtime < code_changed_at():
+            self.next_build = 0.0  # the saved page predates this deploy (new settings or template), so build it again instead of serving the old one
         if page.exists():  # served from the saved build, so /healthz shouldn't call it "building"
             self.status["last_ok"] = datetime.fromtimestamp(page.stat().st_mtime).isoformat(timespec="seconds")
 

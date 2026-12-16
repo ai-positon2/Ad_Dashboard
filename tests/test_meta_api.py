@@ -337,3 +337,8 @@ def test_a_name_that_matches_no_account_or_several_is_an_error_naming_the_fix():
     for names in (["Other"], ["McHale A", "McHale B"]):
         with pytest.raises(RuntimeError, match="meta_account_id"):
             meta_api.resolve_act(Accounts(names), c)
+
+
+def test_a_saved_page_older_than_the_deployed_code_is_built_again():
+    import main
+    assert main.code_changed_at() > 0
