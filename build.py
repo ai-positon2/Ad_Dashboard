@@ -623,8 +623,8 @@ def load_tables():
 
 
 def load_meta(assets, forced, logo=""):
-    """The client's running and paused Meta ads for the Meta view, pictures downloaded like Google's; (data, error). No meta_account_id: (None, "")."""
-    if not CLIENT.get("meta_account_id"):
+    """The client's running and paused Meta ads for the Meta view, pictures downloaded like Google's; (data, error). Not set up (no meta_account_id or meta_account_name): (None, "")."""
+    if not meta_api.wanted(CLIENT):
         return None, ""
     if not meta_api.available():
         return None, "META_ADS_ACCESS_TOKEN is not set on this server, so the Meta ads cannot be read."
