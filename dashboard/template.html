@@ -1032,12 +1032,14 @@ function metaBrandPic(){
   const top=Object.keys(n).sort((x,y)=>n[y]-n[x])[0];
   return _brandPic=top?top.slice(top.indexOf("|")+1):"";
 }
+/* The client's logo when it has just one (a one-account client): the fallback for Meta, ChatGPT and Reddit when the platform gives no picture (Meta needs a permission to read a page's picture). */
+function onlyLogo(){const v=[...new Set(Object.values(DATA.logos||{}).filter(Boolean))];return v.length===1?v[0]:""}
 function headLogo(plat,ad){
   try{
     if(plat==="google")return (DATA.logos||{})[ad.account]||logoFor(ad,[]);   /* the account's logo, not the logo one ad carries (an account can hold ads of other brands) */
-    if(plat==="meta")return metaBrandPic()||(ad.page&&ad.page.picture)||"";   /* the page most ads run as, not a creator's page on a partnership ad */
-    if(plat==="gpt")return (GPT&&GPT.account&&GPT.account.icon)||"";
-    if(plat==="reddit")return (RD&&RD.account&&RD.account.icon)||"";
+    if(plat==="meta")return metaBrandPic()||(ad.page&&ad.page.picture)||onlyLogo();   /* the page most ads run as, not a creator's page on a partnership ad */
+    if(plat==="gpt")return (GPT&&GPT.account&&GPT.account.icon)||onlyLogo();
+    if(plat==="reddit")return (RD&&RD.account&&RD.account.icon)||onlyLogo();
   }catch(e){}
   return "";
 }
