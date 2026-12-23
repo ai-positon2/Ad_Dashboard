@@ -1,0 +1,88 @@
+"""The page's look (style#skin and the script's last block) sits on top of the layout: it must not move anything, change what is shown, or reach the Excel pictures."""
+import copy
+import re
+
+import previews
+import test_previews as tp
+from test_previews import browser_ok  # noqa: F401
+
+PARTS = [".top h1", "#f-plat", "#fresh", "#sumBtn", "#f-account", "#f-kind", "#f-mstat", "#f-campaign", "#f-q", "#list", "#detail", ".stage"]
+WHERE = "l=>l.map(s=>{const e=document.querySelector(s),r=e&&e.getBoundingClientRect();return r&&r.width?[r.left,r.top,r.width]:null})"
+
+
+def data():
+    d = copy.deepcopy(tp.PAYLOAD)
+    d["previewLinks"] = []
+    for ad in d["ads"]:
+        ad.update(id=str(ad["id"]), active=True)
+    for plat in ("meta", "reddit", "gpt"):
+        for ad in d[plat]["ads"]:
+            ad["active"] = True
+    return d
+
+
+def chromium(p):
+    return p.chromium.launch(executable_path=previews.chromium(), args=["--no-sandbox"])
+
+
+def test_the_look_moves_nothing(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    page_file = tp.site(tmp_path, data())
+    with sync_playwright() as p:
+        b = chromium(p)
+        for width in (1440, 390):
+            page = b.new_page(viewport={"width": width, "height": 900}, reduced_motion="reduce")
+            page.goto(page_file.as_uri())
+            styled = page.evaluate(WHERE, PARTS)
+            assert page.evaluate("document.documentElement.scrollWidth") <= width
+            page.evaluate("document.getElementById('skin').remove()")
+            for part, a, z in zip(PARTS, styled, page.evaluate(WHERE, PARTS)):
+                assert (a is None) == (z is None), part
+                assert a is None or all(abs(x - y) <= 45 for x, y in zip(a, z)), (width, part, a, z)
+        b.close()
+
+
+def test_each_platform_draws_in_its_own_colour_without_errors(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    page_file = tp.site(tmp_path, data())
+    with sync_playwright() as p:
+        b = chromium(p)
+        page, errors, seen = b.new_page(), [], set()
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(page_file.as_uri())
+        for plat in ("meta", "reddit", "gpt", "google"):
+            page.click(f'#f-plat [data-v="{plat}"]')
+            assert page.evaluate("document.documentElement.dataset.plat") == plat
+            page.wait_for_timeout(700)
+            seen.add(page.evaluate("getComputedStyle(document.querySelector('.top')).backgroundColor"))
+            assert page.locator("#list .item").count() and page.locator("#detail .stage > *").count() == 1, plat
+        page.click("#sumBtn")
+        page.wait_for_timeout(1100)
+        assert page.inner_text(".kpi .v >> nth=0") == page.evaluate("fmt(ads.filter(a=>a.kind==='RSA'&&a.served).length)")  # the count up ends on the real figure
+        b.close()
+    assert not errors and len(seen) == 4
+
+
+def test_the_excel_pictures_never_see_the_look(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    page_file = tp.site(tmp_path, data())
+    with sync_playwright() as p:
+        b = chromium(p)
+        page = b.new_page()
+        page.goto(page_file.as_uri())
+        skin = page.evaluate("document.getElementById('skin').textContent")
+        css = page.evaluate(previews.SETUP, previews.STYLE)
+        b.close()
+    assert "--brand" in skin and "--brand" not in css and ".serp" in css and ".mf" in css
+
+
+def test_chatgpt_ads_show_the_title_people_see_not_the_internal_name(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    page_file = tp.site(tmp_path, data())  # the ad is named "Card" in the account and titled "Cream"
+    with sync_playwright() as p:
+        b = chromium(p)
+        page = b.new_page()
+        page.goto(page_file.as_uri())
+        card = page.evaluate("exportCard('gpt','c1')")
+        b.close()
+    assert re.search(r">Cream<", card) and ">Card<" not in card

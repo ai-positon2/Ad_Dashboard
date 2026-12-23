@@ -20,7 +20,8 @@ STYLE = """#xshot{position:absolute;left:0;top:0;width:%dpx;box-sizing:border-bo
 #xshot>*{max-width:none!important;border-radius:0!important;box-shadow:none!important}
 #xshot .gq,#xshot .ga{display:none!important}""" % WIDTH  # ChatGPT: the ad, without the mock question above it
 
-SETUP = """css=>{document.body.innerHTML='<div id="xshot"></div>';document.body.style.padding=0;
+# the page's look (style#skin) is dropped first, so restyling the page neither changes nor redraws the pictures
+SETUP = """css=>{const skin=document.getElementById('skin');if(skin)skin.remove();document.body.innerHTML='<div id="xshot"></div>';document.body.style.padding=0;
 const s=document.createElement('style');s.textContent=css;document.head.append(s);
 return [...document.querySelectorAll('style')].map(x=>x.textContent).join('')}"""
 CARDS = "list=>list.map(([p,id])=>{try{return exportCard(p,id)||''}catch(e){return ''}})"

@@ -419,6 +419,178 @@ dialog.sum::backdrop{background:rgb(8 10 14 / .55)}
 .merr{font-size:13.5px;padding:12px 14px;border-radius:8px;background:var(--s-average-bg);color:var(--s-average)}
 .mhold{margin:0 0 10px;background:var(--s-poor-bg);color:var(--s-poor)}
 </style>
+<style id="skin">
+/* ---------- the look: colour, type, depth and motion on top of the layout above. Nothing here moves a part of the page.
+   It lives in its own style tag so previews.py can drop it: the Excel pictures only ever see the styles above. ---------- */
+@property --brand{syntax:"<color>";inherits:true;initial-value:#0B6E4F}
+@property --accent{syntax:"<color>";inherits:true;initial-value:#0B6E4F}
+@property --accent-soft{syntax:"<color>";inherits:true;initial-value:#DAEEE5}
+:root{
+  --ground:#F1F2F5;--sunk:#E9EBEF;--ink:#14171F;--muted:#525968;--faint:#5F6675;--line:#E3E6EB;
+  --s-good:#23743A;--s-average:#9A4F04;--s-none:#626979;--sim:#6B40A8;--k-pmax:#8F4405;
+  --lift:0 1px 2px rgb(20 23 31 / .05),0 10px 30px rgb(20 23 31 / .08);--pop:0 2px 6px rgb(20 23 31 / .12),0 18px 44px rgb(20 23 31 / .22);
+  --ease:cubic-bezier(.2,.8,.2,1);--from:0px;
+  transition:--brand .55s ease,--accent .55s ease,--accent-soft .55s ease;
+}
+/* the page wears the colour of the platform being looked at */
+:root,:root[data-plat="google"]{--brand:#0B6E4F;--accent:#0B6E4F;--accent-soft:#DAEEE5;--frame:#CFE6DB}
+:root[data-plat="meta"]{--brand:#0B57E3;--accent:#0B57E3;--accent-soft:#DFE9FD;--frame:#D0DEFB}
+:root[data-plat="reddit"]{--brand:#CC3700;--accent:#BF3400;--accent-soft:#FDE4DA;--frame:#FAD5C6}
+:root[data-plat="gpt"]{--brand:#1B1D22;--accent:#1B1D22;--accent-soft:#E4E6EB;--frame:#D5D8DF}
+:root[data-plat="landing"]{--brand:#6A2C91;--accent:#6A2C91;--accent-soft:#EEE2F6;--frame:#E3D1EF}
+:root[data-theme="dark"]{
+  --ground:#0E1015;--surface:#171A21;--sunk:#222631;--ink:#ECEEF3;--muted:#A6ADBC;--faint:#8F97A8;--line:#292E39;
+  --s-good:#81C995;--s-average:#F2B061;--s-none:#9AA2B1;--sim:#C2A2F0;--k-pmax:#F5B97A;--on-accent:#0E1015;
+  --lift:0 1px 2px rgb(0 0 0 / .3),0 10px 30px rgb(0 0 0 / .3);--pop:0 18px 44px rgb(0 0 0 / .55)}
+:root[data-theme="dark"],:root[data-theme="dark"][data-plat="google"]{--brand:#095B41;--accent:#55CDA2;--accent-soft:#13342A;--frame:#1A4336}
+:root[data-theme="dark"][data-plat="meta"]{--brand:#0A48BC;--accent:#8AB1FF;--accent-soft:#18294A;--frame:#1D3563}
+:root[data-theme="dark"][data-plat="reddit"]{--brand:#AB2F02;--accent:#FF9168;--accent-soft:#3E2015;--frame:#53291A}
+:root[data-theme="dark"][data-plat="gpt"]{--brand:#23262E;--accent:#E3E6EC;--accent-soft:#2A2E38;--frame:#343945}
+:root[data-theme="dark"][data-plat="landing"]{--brand:#592579;--accent:#CFA5EC;--accent-soft:#31203F;--frame:#432A57}
+body{-webkit-font-smoothing:antialiased}
+::selection{background:var(--accent);color:var(--on-accent)}
+
+/* header and filters: where they were, on the platform's colour. The colour runs a little way behind the panels */
+.top,.wrap>.bar{background:var(--brand);box-shadow:0 0 0 100vmax var(--brand);color:#fff}
+.top{clip-path:inset(-100vmax -100vmax -17px)}
+.wrap>.bar{clip-path:inset(-1px -100vmax -88px)}
+.main,.landing,.gone{position:relative}
+.top :focus-visible,.wrap>.bar :focus-visible{outline-color:#fff}
+.top h1{font-size:34px;line-height:1.05;letter-spacing:-.03em;margin-bottom:10px;color:rgb(255 255 255 / .8)}
+.top h1 span{color:#fff}
+.fresh,.fresh .refresh,.fresh b{color:#fff}
+.fresh span{opacity:.92}
+.fresh .refresh{text-decoration-color:rgb(255 255 255 / .5);transition:text-decoration-color .2s}
+.fresh .refresh:hover{text-decoration-color:#fff}
+.sumbtn{border-radius:99px;padding:10px 18px;transition:transform .25s var(--ease),background .2s,box-shadow .25s}
+.top .sumbtn{background:#fff;color:var(--brand)}
+:root[data-theme="dark"] .top .sumbtn{color:#14171F}
+.top .sumbtn.ghost,:root[data-theme="dark"] .top .sumbtn.ghost{background:rgb(0 0 0 / .2);color:#fff;box-shadow:none}
+.top .sumbtn.ghost:hover{background:rgb(0 0 0 / .32)}
+.sumbtn:hover{filter:none;transform:translateY(-2px);box-shadow:0 8px 18px rgb(0 0 0 / .22)}
+.sumbtn:active{transform:none}
+.sumbtn svg{transition:transform .3s var(--ease)}
+#dlBtn:hover svg{transform:translateY(2px)}
+
+/* switches: one pill that slides to the choice */
+.seg{border-radius:21px}
+.seg button{position:relative;isolation:isolate;border-radius:99px;padding:5px 12px;font-weight:600;transition:color .2s}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:none;box-shadow:none;color:var(--on-accent)}
+.seg button[aria-pressed="true"]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--accent)}
+.top .seg,.wrap>.bar .seg{background:rgb(0 0 0 / .2)}
+.top .seg button,.wrap>.bar .seg button{color:#fff}
+.top .seg button:not([aria-pressed="true"]):hover,.wrap>.bar .seg button:not([aria-pressed="true"]):hover{background:rgb(255 255 255 / .12)}
+.top .seg button[aria-pressed="true"],.wrap>.bar .seg button[aria-pressed="true"]{color:var(--brand)}
+:root[data-theme="dark"] :is(.top,.wrap>.bar) .seg button[aria-pressed="true"]{color:#14171F}
+.top .seg button[aria-pressed="true"]::before,.wrap>.bar .seg button[aria-pressed="true"]::before{background:#fff}
+.plat button{font-size:14px;padding-block:6px}
+.field{border-radius:99px;padding-inline:14px;color:var(--ink);transition:box-shadow .2s,border-color .2s}
+.wrap>.bar .field{border-color:transparent}
+.wrap>.bar .field:focus-visible{outline:0;box-shadow:0 0 0 3px rgb(255 255 255 / .55)}
+
+/* the list */
+.list,.panel,.landing{border:0;border-radius:16px;box-shadow:var(--lift)}
+.grp{text-transform:none;letter-spacing:0;font-size:12px;color:var(--muted);padding:12px 16px 7px;border-bottom:0}
+.grp span:last-child{white-space:nowrap;color:var(--faint);font-weight:500}
+.item{position:relative;isolation:isolate;border-bottom:0;padding:10px 16px}
+.item::after{content:"";position:absolute;inset:auto 16px 0;height:1px;background:var(--line)}
+.item::before{content:"";position:absolute;inset:2px 6px;z-index:-1;border-radius:11px}
+.item:hover{background:none}
+.item:hover::before{background:var(--sunk)}
+.item .t{transition:transform .3s var(--ease)}
+.item:not([aria-current="true"]):hover .t{transform:translateX(3px)}
+.item[aria-current="true"]{background:none;box-shadow:none;color:var(--on-accent)}
+.item[aria-current="true"]::before{background:var(--accent)}
+.item[aria-current="true"]::after{opacity:0}
+.item[aria-current="true"] .s{color:inherit}
+.item[aria-current="true"] :is(.kind,.str){background:var(--on-accent);color:var(--accent)}
+.item:focus-visible{outline-offset:-3px}
+.kind{text-transform:none;letter-spacing:0;font-size:11.5px;padding:4px 7px;border-radius:6px}
+:root[data-theme="dark"] .kind.META{background:#1B2B45;color:#9CC0FF}
+:root[data-theme="dark"] .kind.GPT{background:#18301F;color:#81C995}
+:root[data-theme="dark"] .kind.RD{background:#3E2015;color:#FF9168}
+
+/* the ad */
+.detail h2{font-size:27px;line-height:1.12;letter-spacing:-.022em;font-weight:700}
+h3{font:700 16px/1.2 var(--display);letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+.note{border-radius:11px}
+.meta a,.landing td a{text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;transition:text-decoration-color .2s}
+.meta a:hover,.landing td a:hover{text-decoration-color:currentColor}
+b.mono,.aset h3 .n,.cbox h3 .n{font-family:var(--ui);font-weight:700}
+.cbox h3 .n,.aset h3 .n{color:var(--faint);font-weight:600;margin-left:4px}
+.live{display:inline-flex;align-items:center;gap:7px;color:var(--s-good);font-weight:600}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.stage{border-radius:14px;padding:28px 22px}
+.stage>*{box-shadow:var(--pop)}
+.stepper button{border-radius:50%;width:32px;height:32px;font-size:17px;color:var(--ink);transition:background .2s,color .2s,transform .2s var(--ease)}
+.stepper button:hover{background:var(--accent);border-color:var(--accent);color:var(--on-accent);transform:scale(1.08)}
+.combos{gap:4px}
+.combo{border:0;border-radius:11px;padding:9px 12px;transition:background .2s}
+.combo:hover{background:var(--sunk)}
+.combo[aria-pressed="true"]{background:var(--accent-soft);box-shadow:none}
+.combo .rk{color:var(--faint)}
+.combo[aria-pressed="true"] .rk{color:var(--accent);font-weight:500}
+.combo .tx{font-weight:500}.combo .tx .d{font-weight:400}
+.combo[aria-pressed="true"] .bar{background:var(--surface)}
+.glink{border:0;border-radius:99px;padding:5px 12px;background:var(--accent-soft);transition:background .2s,color .2s}
+.glink:hover{background:var(--accent);color:var(--on-accent)}
+.gl-n,.phead .src{font-family:var(--ui)}
+.gallery img{border:0;border-radius:11px;transition:transform .35s var(--ease),box-shadow .35s}
+.gallery img:hover{transform:translateY(-4px) scale(1.04);box-shadow:var(--pop)}
+.chip{padding:4px 12px;font-weight:500}
+.cbox{border-radius:14px}
+.cform input,.cform textarea{border-radius:11px;border-color:transparent}
+.cbtn{border-radius:99px;padding:9px 18px;transition:transform .25s var(--ease)}
+.cbtn:not(:disabled):hover{transform:translateY(-1px)}
+.landing td a{color:var(--accent);font-weight:500}
+.landing th{color:var(--muted);font-weight:600}
+.landing tbody tr{transition:background .15s}
+.landing tbody tr:hover{background:var(--accent-soft)}
+.landing .field{border-color:var(--line)}
+#tip{border-radius:9px;padding:8px 12px}
+
+/* the account summary */
+dialog.sum{border-radius:20px}
+dialog.sum::backdrop{background:rgb(10 12 16 / .6)}
+.sum .shd h2{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.sum .back{border-radius:99px;transition:background .2s}
+.sum .back:hover{background:var(--sunk)}
+.kpis{border-radius:14px}
+.kpi{padding:14px 16px}
+.kpi .v{font:700 27px/1.15 var(--display);letter-spacing:-.025em}
+.kpi:first-child{background:var(--accent);color:var(--on-accent)}
+.kpi:first-child :is(.l,.d){color:inherit}
+.ctitle{font:700 16px/1.25 var(--display);letter-spacing:-.01em}
+.hb .trk i{border-radius:4px;transform-origin:0 50%}
+.ai{border:0;border-radius:14px;background:var(--accent-soft)}
+.ai .foot{color:var(--muted)}
+
+/* phones: same order, a little tighter */
+@media (max-width:560px){.top h1{font-size:30px}.detail h2{font-size:23px}.stage{padding:16px 10px}.panel{padding:16px}}
+
+@media (prefers-reduced-motion:no-preference){
+  .stage>*,.stage .g{animation:arrive .5s var(--ease) backwards}
+  .live::before{animation:beat 2.4s ease-out infinite}
+  .combo .bar i{transform-origin:0 50%}
+  [data-fresh] .combo .bar i{animation:grow .7s var(--ease) backwards}
+  [data-fresh] .detail>.panel{animation:rise .5s var(--ease) backwards}
+  [data-fresh] .detail>.panel:nth-child(2){animation-delay:.05s}[data-fresh] .detail>.panel:nth-child(3){animation-delay:.1s}
+  [data-enter] .list>*{animation:rise .45s var(--ease) backwards}
+  [data-enter] .list>:nth-child(2){animation-delay:.03s}[data-enter] .list>:nth-child(3){animation-delay:.06s}[data-enter] .list>:nth-child(4){animation-delay:.09s}
+  [data-enter] .list>:nth-child(5){animation-delay:.12s}[data-enter] .list>:nth-child(6){animation-delay:.15s}[data-enter] .list>:nth-child(7){animation-delay:.18s}
+  [data-enter] .list>:nth-child(n+8){animation-delay:.21s}
+  dialog.sum[open]{animation:arrive .45s var(--ease)}
+  dialog.sum[open]::backdrop{animation:dim .3s ease}
+  dialog.sum .hb i{animation:grow .8s .12s var(--ease) backwards}
+}
+@keyframes arrive{from{opacity:0;transform:translate(var(--from),14px) scale(.975)}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes dim{from{opacity:0}}
+@keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 45%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+@media (prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;scroll-behavior:auto!important}}
+</style>
 
 <div class="wrap">
   <header class="top">
@@ -754,7 +926,7 @@ function mRenderDetail(){
   <div class="panel">
     <div class="crumb"><span>${esc(META.account.name)}</span><span>${esc(ad.campaign)}</span><span>${esc(ad.adset)}</span></div>
     <h2>${esc(ad.title)}</h2>
-    <div class="meta"><span class="kind META">Meta</span><span class="kind fmt">${esc(MFMT[ad.format]||ad.format)}</span>${offTag(ad)}<span>${on(ad)?"Active":"Not running"}${ad.created?` · made ${esc(ad.created)}`:""}</span>
+    <div class="meta"><span class="kind META">Meta</span><span class="kind fmt">${esc(MFMT[ad.format]||ad.format)}</span>${offTag(ad)}<span>${on(ad)?`<span class="live">Active</span>`:"Not running"}${ad.created?` · made ${esc(ad.created)}`:""}</span>
       <span class="mono" style="font-size:12px">Ad ID ${esc(ad.rawId)}</span>${ad.link?`<a href="${esc(ad.link)}" target="_blank" rel="noopener">Landing page ↗</a>`:""}${ad.igPermalink?`<a href="${esc(ad.igPermalink)}" target="_blank" rel="noopener">On Instagram ↗</a>`:""}</div>
     <div class="note real">${note}</div>
   </div>
@@ -800,7 +972,7 @@ $("#f-plat").onclick=e=>{const b=e.target.closest("button");if(b)setPlat(b.datas
 const GPT=DATA.gpt||null,hasGpt=!!(GPT||DATA.gptError);
 const GFMT={single:"Single image",multi:"Multiple images",product:"Product template"};
 const GLIMIT={title:50,body:100};  /* OpenAI's limits for a chat card */
-const gptAds=((GPT&&GPT.ads)||[]).map(a=>Object.assign({},a,{rawId:a.id,id:"gpt:"+a.id,title:a.name||a.title||a.adset,
+const gptAds=((GPT&&GPT.ads)||[]).map(a=>Object.assign({},a,{rawId:a.id,id:"gpt:"+a.id,title:a.name||a.title||a.adset,title0:a.title,
   text:[a.name,a.campaign,a.adset,a.title,a.body].join(" ").toLowerCase()}));
 Object.assign(state,{gstat:firstStat(gptAds),gview:store.get("gview","desktop")});
 function gPreview(ad){
@@ -809,7 +981,7 @@ function gPreview(ad){
   const one=ad.images[0]?`<img src="${esc(ad.images[0])}" alt="">`:`<div class="ph">${ad.format==="product"?"Picture from the product feed":"No picture"}</div>`;
   return `<div class="gc${state.gview==="mobile"?" mob":""}"><div class="gq"><span>A person's question</span></div><div class="ga"><i></i><i></i><i></i><i class="s"></i></div>
     <div class="gad"><div class="gh"><span class="gi">${icon?`<img src="${esc(icon)}" alt="">`:esc(brand.charAt(0).toUpperCase())}</span><span class="gb">${esc(brand)}</span><span class="gs">Sponsored</span></div>
-      ${pic}<a class="gbody" href="${esc(ad.link||"#")}" target="_blank" rel="noopener">${pic?"":`<span class="gpic">${one}</span>`}<span class="gtx"><div class="gt">${esc(ad.title)}</div>${ad.body?`<div class="gd">${esc(ad.body)}</div>`:""}${ad.price?`<div class="gp">${esc(ad.price)}</div>`:""}${ad.link?`<div class="gdom">${esc(domainOf(ad.link))}</div>`:""}</span></a></div></div>`;
+      ${pic}<a class="gbody" href="${esc(ad.link||"#")}" target="_blank" rel="noopener">${pic?"":`<span class="gpic">${one}</span>`}<span class="gtx"><div class="gt">${esc(ad.title0||ad.title)}</div>${ad.body?`<div class="gd">${esc(ad.body)}</div>`:""}${ad.price?`<div class="gp">${esc(ad.price)}</div>`:""}${ad.link?`<div class="gdom">${esc(domainOf(ad.link))}</div>`:""}</span></a></div></div>`;
 }
 function gFiltered(){
   const q=state.q.trim().toLowerCase();
@@ -833,7 +1005,7 @@ function gAssets(ad){
     st.productFeed?["Campaign","Product feed"]:null,["Review",ad.review]].filter(r=>r&&r[1]);
   const media=ad.images.length?gallery(ad.format==="multi"?"Images":"Image",ad.images.map(img=>({img}))):"";
   return `<div class="phead"><h3>Live assets</h3><span class="src">Read from ChatGPT Ads ${esc(GPT.pulledAt)}</span></div>
-    <div class="agrid"><div class="acol"><section class="aset"><h3>Text</h3><ul class="slist">${len(ad.title,GLIMIT.title)}${len(ad.body,GLIMIT.body)}${ad.price?`<li><span class="st">${esc(ad.price)}</span><span class="sd">Price</span></li>`:""}</ul></section>${commentBox(ad)}</div>
+    <div class="agrid"><div class="acol"><section class="aset"><h3>Text</h3><ul class="slist">${len(ad.title0,GLIMIT.title)}${len(ad.body,GLIMIT.body)}${ad.price?`<li><span class="st">${esc(ad.price)}</span><span class="sd">Price</span></li>`:""}</ul></section>${commentBox(ad)}</div>
     ${chipList("Context hints (ad group)",st.hints)}</div>${media?`<div class="agrid media">${media}</div>`:""}
     ${copyPanel(ad,on(ad))}<div class="agrid media"><section class="aset wide"><h3>Bidding and targeting</h3><ul class="slist">${rows.map(([k,v])=>`<li><span class="sd">${esc(k)}</span><span class="st">${esc(v)}</span></li>`).join("")}</ul>
     ${st.groupNote?`<p class="csub">Ad group note: ${esc(st.groupNote)}</p>`:""}${st.campaignNote?`<p class="csub">Campaign note: ${esc(st.campaignNote)}</p>`:""}</section></div>`;
@@ -849,7 +1021,7 @@ function gRenderDetail(){
   <div class="panel">
     <div class="crumb"><span>${esc(GPT.account.name)}</span><span>${esc(ad.campaign)}</span><span>${esc(ad.adset)}</span></div>
     <h2>${esc(ad.title)}</h2>
-    <div class="meta"><span class="kind GPT">ChatGPT</span><span class="kind fmt">${esc(GFMT[ad.format]||ad.format)}</span>${offTag(ad)}<span>${on(ad)?"Active":""}${ad.review?`${on(ad)?" · ":""}Review: ${esc(ad.review)}`:""}${ad.created?` · made ${esc(ad.created)}`:""}</span>
+    <div class="meta"><span class="kind GPT">ChatGPT</span><span class="kind fmt">${esc(GFMT[ad.format]||ad.format)}</span>${offTag(ad)}<span>${on(ad)?`<span class="live">Active</span>`:""}${ad.review?`${on(ad)?" · ":""}Review: ${esc(ad.review)}`:""}${ad.created?` · made ${esc(ad.created)}`:""}</span>
       <span class="mono" style="font-size:12px">Ad ID ${esc(ad.rawId)}</span>${ad.link?`<a href="${esc(ad.link)}" target="_blank" rel="noopener">Landing page ↗</a>`:""}</div>
     <div class="note real">${esc(note)}</div>
   </div>
@@ -928,7 +1100,7 @@ function rRenderDetail(){
   <div class="panel">
     <div class="crumb"><span>${esc(RD.account.name)}</span><span>${esc(ad.campaign)}</span><span>${esc(ad.adset)}</span></div>
     <h2>${esc(ad.title)}</h2>
-    <div class="meta"><span class="kind RD">Reddit</span><span class="kind fmt">${esc(RFMT[ad.format]||ad.format)}</span>${offTag(ad)||"<span>Active</span>"}${ad.created?`<span>made ${esc(ad.created)}</span>`:""}
+    <div class="meta"><span class="kind RD">Reddit</span><span class="kind fmt">${esc(RFMT[ad.format]||ad.format)}</span>${offTag(ad)||'<span class="live">Active</span>'}${ad.created?`<span>made ${esc(ad.created)}</span>`:""}
       <span class="mono" style="font-size:12px">Ad ID ${esc(ad.rawId)}</span>${ad.link?`<a href="${esc(ad.link)}" target="_blank" rel="noopener">Landing page ↗</a>`:""}${ad.postUrl?`<a href="${esc(ad.postUrl)}" target="_blank" rel="noopener">Post on Reddit ↗</a>`:""}</div>
     <div class="note real">${esc(note)}</div>
   </div>
@@ -1187,7 +1359,7 @@ function renderDetail(){
   const clist=combos.map((c,i)=>{
     const P=c.parts,txt=(ad.kind==="PMAX"&&c.cat!=="TEXT")?(textOf(P,/^LONG_HEADLINE/)||heads(P)[0]||""):heads(P).join(" | ");
     const hasImp=c.imp!=null;
-    return `<button type="button" class="combo" data-i="${i}" aria-pressed="${i===state.combo}"><span class="rk">#${c.rank}</span><span class="tx">${esc(txt||"(no headline)")}${descs(P)[0]?`<span class="d"> — ${esc(descs(P)[0])}</span>`:""}</span><span class="im mono">${hasImp?fmt(c.imp):""}</span>${hasImp?`<span class="bar"><i style="width:${(c.imp/maxImp*100).toFixed(1)}%"></i></span>`:""}</button>`;
+    return `<button type="button" class="combo" data-i="${i}" aria-pressed="${i===state.combo}"><span class="rk">#${c.rank}</span><span class="tx">${esc(txt||"(no headline)")}${descs(P)[0]?`<span class="d"> · ${esc(descs(P)[0])}</span>`:""}</span><span class="im mono">${hasImp?fmt(c.imp):""}</span>${hasImp?`<span class="bar"><i style="width:${(c.imp/maxImp*100).toFixed(1)}%"></i></span>`:""}</button>`;
   }).join("")||`<div class="empty">None in this format.</div>`;
   const share=combo&&combo.imp!=null&&ad.impressions?` · <b class="mono">${pct(combo.imp,ad.impressions)}%</b> of this ad's impressions`:"";
 
@@ -1196,7 +1368,7 @@ function renderDetail(){
     <div class="crumb"><span>${esc(ad.account)}</span><span>${esc(ad.campaign)}</span>${ad.adGroup?`<span>${esc(ad.adGroup)}</span>`:""}</div>
     <h2>${esc(ad.adGroup||(ad.headlines||[])[0]||ad.campaign)}</h2>
     <div class="meta">
-      <span class="kind ${ad.kind}">${KIND[ad.kind]}</span>${offTag(ad)||"<span>Active</span>"}
+      <span class="kind ${ad.kind}">${KIND[ad.kind]}</span>${offTag(ad)||'<span class="live">Active</span>'}
       ${DATA.hideStrength?"":`<span class="str ${ad.strength?strengthKey(ad.strength):"none"}">Ad strength: ${esc(ad.strength||"not in sheet")}</span>`}
       ${ad.impressions?`<span><b class="mono">${fmt(ad.impressions)}</b> impressions</span>`:""}
       ${ad.kind==="RSA"&&/^\d+$/.test(ad.id)?`<span class="mono" style="font-size:12px">Ad ID ${esc(ad.id)}</span>`:""}
@@ -1415,4 +1587,50 @@ $("#sumDlg").addEventListener("click",e=>{
   if(e.target.id==="sumDlg"||e.target.closest("#sumClose")){$("#sumDlg").close();return}
   const b=e.target.closest("#sumAcct button");if(b){sumState.account=b.dataset.v;renderSummary()}
 });
+/* ---------- the look's moving parts: they watch the page being drawn and never decide what it shows ---------- */
+(()=>{
+  const root=document.documentElement,calm=matchMedia("(prefers-reduced-motion:reduce)"),dark=matchMedia("(prefers-color-scheme:dark)");
+  const theme=()=>{root.dataset.theme=dark.matches?"dark":"light"};theme();dark.addEventListener("change",theme);
+  const ease="cubic-bezier(.2,.8,.2,1)",ran=(el,frames,o)=>{try{el.animate(frames,o)}catch(e){}};
+  const keyOf=s=>s.id?"#"+s.id:`[data-key="${s.dataset.key}"]`;
+  const chosen='[aria-pressed="true"]',current='#list .item[aria-current="true"]';
+  /* a highlight slides from the old choice to the new one */
+  function slide(el,from,edge){
+    if(!el||!from||calm.matches)return;
+    const r=el.getBoundingClientRect(),dx=from.left-r.left,dy=from.top-r.top;if(!r.width||!r.height||(Math.abs(dx)<1&&Math.abs(dy)<1)||Math.abs(dy)>1400)return;
+    ran(el,[{transformOrigin:"0 0",transform:`translate(${dx}px,${dy}px) scale(${from.width/r.width},${from.height/r.height})`},{transformOrigin:"0 0",transform:"none"}],{duration:edge?320:400,easing:ease,pseudoElement:"::before"});
+  }
+  let plat,sel,combo,timer;
+  function drawn(){  /* after every redraw */
+    if(state.plat!==plat||state.sel!==sel){
+      root.dataset.fresh="1";if(state.plat!==plat)root.dataset.enter="1";
+      root.dataset.plat=state.plat;clearTimeout(timer);timer=setTimeout(()=>{delete root.dataset.fresh;delete root.dataset.enter},1000);
+      if(state.sel!==sel)root.style.setProperty("--from","0px");
+    }
+    plat=state.plat;sel=state.sel;combo=state.combo;
+  }
+  const draw=render;render=function(){const was=document.querySelector(current),at=was&&was.getBoundingClientRect(),p=plat;draw();const now=document.querySelector(current);drawn();if(p===state.plat&&now&&was&&now.dataset.id!==was.dataset.id)slide(now,at,true)};
+  document.addEventListener("click",e=>{
+    const b=e.target.closest(".seg button,.combo,[data-step]");if(!b)return;
+    const seg=b.closest(".seg"),old=seg&&seg.querySelector(chosen),from=old&&old.getBoundingClientRect(),box=document.querySelector(".combos"),top=box&&box.scrollTop,ad=state.sel,was=state.combo;
+    if(b.dataset.step)root.style.setProperty("--from",b.dataset.step>0?"44px":"-44px");
+    else if(b.dataset.i)root.style.setProperty("--from",+b.dataset.i===was?"0px":+b.dataset.i>was?"44px":"-44px");
+    else root.style.setProperty("--from","0px");
+    queueMicrotask(()=>setTimeout(()=>{
+      if(seg){const s=document.querySelector(keyOf(seg));slide(s&&s.querySelector(chosen),from)}
+      const n=document.querySelector(".combos");  /* the list of versions keeps its place, and keeps the chosen one in sight */
+      if(n&&box&&ad===state.sel){n.scrollTop=top;const c=n.querySelector(chosen);if(c&&b.dataset.step){const y=c.offsetTop-n.offsetTop;if(y<n.scrollTop||y+c.offsetHeight>n.scrollTop+n.clientHeight)n.scrollTop=y-n.clientHeight/2}}
+    }));
+  },true);
+  /* the summary's figures count up as it opens */
+  const sum=renderSummary;renderSummary=function(){sum();if(calm.matches)return;
+    document.querySelectorAll("#sumDlg .kpi .v").forEach(el=>{
+      const text=el.textContent,m=text.match(/[\d,]+(\.\d+)?/);if(!m)return;
+      const end=+m[0].replace(/,/g,""),dec=(m[1]||".").length-1,t0=performance.now();
+      const tick=t=>{if(!el.isConnected)return;const k=Math.min(1,(t-t0)/800);
+        el.textContent=k===1?text:text.replace(m[0],(end*(1-Math.pow(1-k,3))).toLocaleString("en-US",{minimumFractionDigits:dec,maximumFractionDigits:dec}));if(k<1)requestAnimationFrame(tick)};
+      requestAnimationFrame(tick);
+    })};
+  drawn();
+})();
 </script>
