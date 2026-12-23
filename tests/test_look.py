@@ -86,3 +86,18 @@ def test_chatgpt_ads_show_the_title_people_see_not_the_internal_name(tmp_path, b
         card = page.evaluate("exportCard('gpt','c1')")
         b.close()
     assert re.search(r">Cream<", card) and ">Card<" not in card
+
+
+def test_refresh_is_a_button_of_its_own_on_every_platform(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    html, url = tp.site(tmp_path, data()).read_text(encoding="utf-8"), "https://dash.test/x/"
+    with sync_playwright() as p:
+        b = chromium(p)
+        page = b.new_page()
+        page.route("**/*", lambda r: r.fulfill(body=html, content_type="text/html") if r.request.url.split("#")[0] == url else r.abort())
+        page.goto(url)
+        for plat in ("google", "meta", "reddit", "gpt"):
+            page.click(f'#f-plat [data-v="{plat}"]')
+            assert page.is_visible(".topbtns #refBtn") and page.evaluate("document.getElementById('refBtn').href") == url + "api/rebuild", plat
+            assert "Refresh" not in page.inner_text("#fresh") and page.locator(f'#f-plat [data-v="{plat}"] svg.{plat}').count() == 1
+        b.close()
