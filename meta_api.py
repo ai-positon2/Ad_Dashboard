@@ -30,10 +30,11 @@ import gads_api
 import running
 
 GRAPH = "https://graph.facebook.com/" + os.environ.get("META_API_VERSION", "v23.0").strip()
-CACHE_VERSION = 11             # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too; 9: previews only for the placements the ad set runs in, with Reels and Facebook Story; 11: schedules and what each ad delivered lately
+CACHE_VERSION = 12             # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too; 9: previews only for the placements the ad set runs in, with Reels and Facebook Story; 11: schedules and what each ad delivered lately; 12: every running ad is read (the 300-ad cap now applies only to ads that are not running)
 # the ads read: running, paused at any level, and waiting on review; archived and deleted ones are left out
 STATUSES = ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "IN_PROCESS", "WITH_ISSUES", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"]
-MAX_ADS = 300
+MAX_ADS = 300                 # ads that are not running (paused, in a paused campaign or ad set, in review, with issues)
+MAX_ACTIVE_ADS = 1500         # running ads: all of them are read, never cut off by the paused ones (a 300-ad cap once hid most of an account's 265 active ads)
 PREVIEW_FORMATS = (("MOBILE_FEED_STANDARD", "Facebook feed"), ("INSTAGRAM_STANDARD", "Instagram feed"), ("INSTAGRAM_STORY", "Instagram Story"))
 # with placements chosen by hand, Meta is asked only for the previews of the placements the ad set runs in (its targeting names them: facebook_positions, instagram_positions)
 EXTRA_PREVIEWS = (("INSTAGRAM_REELS", "Instagram Reels"), ("FACEBOOK_STORY_MOBILE", "Facebook Story"), ("FACEBOOK_REELS_MOBILE", "Facebook Reels"))
@@ -381,14 +382,31 @@ def _preview_src(body):
 PAGE_SIZES = (50, 20, 8, 3)    # ads asked for at a time; Meta answers "reduce the amount of data" for accounts with large ads, so a smaller page is tried
 
 
-def read_ads(api, act, fields, sizes=PAGE_SIZES):
-    """The account's ads with these fields, on a smaller page each time Meta says the request is too big."""
+def read_ads(api, act, fields, sizes=PAGE_SIZES, statuses=None, limit=MAX_ADS):
+    """The account's ads (of these statuses) with these fields, on a smaller page each time Meta says the request is too big."""
     for i, n in enumerate(sizes):
         try:
-            return api.pages(act + "/ads", {"fields": fields, "effective_status": json.dumps(STATUSES), "limit": n})
+            return api.pages(act + "/ads", {"fields": fields, "effective_status": json.dumps(statuses or STATUSES), "limit": n}, limit=limit)
         except RuntimeError as e:
             if i == len(sizes) - 1 or "reduce the amount of data" not in str(e).lower():
                 raise
+
+
+def read_all_ads(api, act, fields, log):
+    """Every running ad, then up to MAX_ADS of the ones that are not running. Read together in one list the cap fell on whichever 300 Meta
+    listed first, mostly paused ones, and an account with 265 running ads showed 49 of them."""
+    active = read_ads(api, act, fields, statuses=["ACTIVE"], limit=MAX_ACTIVE_ADS)
+    rest = read_ads(api, act, fields, statuses=[s for s in STATUSES if s != "ACTIVE"], limit=MAX_ADS)
+    if len(active) >= MAX_ACTIVE_ADS:
+        log.append("Only the first %d running ads were read" % MAX_ACTIVE_ADS)
+    if len(rest) >= MAX_ADS:
+        log.append("Only the first %d ads that are not running were read (paused ads, and ads in paused campaigns or ad sets); the account holds more" % MAX_ADS)
+    out, seen = [], set()
+    for a in active + rest:
+        if a.get("id") not in seen:
+            seen.add(a.get("id"))
+            out.append(a)
+    return out
 
 
 STATUS_WORDS = {2: "disabled", 3: "unsettled (a payment failed)", 7: "under risk review", 8: "settling a payment", 9: "in a grace period for a payment", 100: "pending closure", 101: "closed", 202: "closed"}
@@ -437,10 +455,10 @@ def pull(client):
     act = resolve_act(api, client)
     account = api.get(act, {"fields": "name,currency,account_status,disable_reason"})
     try:
-        ads = read_ads(api, act, EXTRA_FIELDS)
+        ads = read_all_ads(api, act, EXTRA_FIELDS, log)
     except RuntimeError as e:
         log.append("The Advantage+, optimization and partnership-ad settings could not be read (%s), so they are not shown" % str(e)[:160])
-        ads = read_ads(api, act, AD_FIELDS)
+        ads = read_all_ads(api, act, AD_FIELDS, log)
     if not ads:  # say what the account does hold, so "no ads" is not mistaken for a broken read
         seen = _soft(log, "The ad statuses", lambda: api.pages(act + "/ads", {"fields": "effective_status", "limit": 200}, limit=2000), [])
         by = {}
