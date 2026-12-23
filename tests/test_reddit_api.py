@@ -35,8 +35,11 @@ class FakeApi(reddit_api.Api):
     def __init__(self):
         self.requests, self.lock, self.tok, self.calls = 0, threading.Lock(), "x", []
 
-    def call(self, path, params=None):
+    def call(self, path, params=None, body=None):
         self.calls.append(path)
+        if path.endswith("/reports"):
+            assert body["data"]["breakdowns"] == ["AD_ID"] and body["data"]["fields"] == ["IMPRESSIONS"] and body["data"]["starts_at"].endswith(":00:00Z")
+            return {"data": {"metrics": [{"ad_id": "ad1", "impressions": 12}]}, "pagination": {"next_url": None}}
         if path.startswith("https://next/"):
             return {"data": ACCOUNTS[1:], "pagination": {"next_url": None}}
         page = lambda d: {"data": d, "pagination": {"next_url": None}}  # noqa: E731
@@ -77,12 +80,13 @@ def test_pull_finds_the_account_and_reads_ads():
     assert s["spendCap"] == "$900" and s["communities"] == ["dataengineering", "marketing"] and s["keywords"] == ["cdp"]
     assert s["devices"] == ["Desktop", "Mobile iOS"] and s["locations"] == ["US"] and s["schedule"] == "From 01 Oct 2026"
     assert c["format"] == "carousel" and len(c["cards"]) == 3 and c["cards"][1]["caption"] == "Card 1" and c["status"] == "paused"
+    assert a["run"] == {"why": "", "seen": 12, "starts": 1790812800, "ends": 0} and c["run"]["why"] == "Paused" and c["run"]["seen"] == 0
     assert c["preview"] == ""                                                               # an expired preview link is dropped
 
 
 def test_account_from_clients_json_and_ambiguous():
     class One(FakeApi):
-        def call(self, path, params=None):
+        def call(self, path, params=None, body=None):
             return {"data": {"id": "a2_set", "name": "Set", "currency": "EUR"}} if path == "ad_accounts/a2_set" else FakeApi.call(self, path, params)
     assert reddit_api.find_account(One(), {"reddit_account_id": "a2_set"})["currency"] == "EUR"
     try:

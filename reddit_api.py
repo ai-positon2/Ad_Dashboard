@@ -19,11 +19,12 @@ import urllib.parse
 import urllib.request
 
 import gads_api
+import running
 
 BASE = os.environ.get("REDDIT_ADS_API_BASE", "https://ads-api.reddit.com/api/v3").rstrip("/")
 TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
 UA = "ad-preview-dashboard/1.0 (reddit ads read)"
-CACHE_VERSION = 1
+CACHE_VERSION = 2              # 2: schedules and what each ad delivered lately
 MAX_ADS = 400
 ENV = ("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_REFRESH_TOKEN")
 OBJECTIVE = {"APP_INSTALLS": "App installs", "BRAND_AWARENESS": "Brand awareness", "CATALOG_SALES": "Catalog sales", "CLICKS": "Traffic",
@@ -81,9 +82,12 @@ class Api:
             raise RuntimeError("Reddit gave no access token: %s" % str(got.get("error") or "no reason given")[:120])
         return got["access_token"]
 
-    def call(self, path, params=None):
+    def call(self, path, params=None, body=None):
         url = path if path.startswith("https://") else BASE + "/" + path.lstrip("/") + ("?" + urllib.parse.urlencode(params) if params else "")
-        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + self.tok, "Accept": "application/json", "User-Agent": UA})
+        headers = {"Authorization": "Bearer " + self.tok, "Accept": "application/json", "User-Agent": UA}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), headers=headers)
         for attempt in range(4):
             try:
                 with self._open(req) as r:
@@ -218,6 +222,29 @@ def status_of(camp, grp, ad):
     return {"CAMPAIGN_PAUSED": "campaign paused", "AD_GROUP_PAUSED": "ad group paused", "PENDING_APPROVAL": "in review"}.get(s, s.replace("_", " ").lower() or "paused")
 
 
+def impressions(api, base, log):
+    """{ad id: impressions} since 7 days ago, from Reddit's report (a POST that only reads), or None when Reddit would not say."""
+    hour = lambda t: time.strftime("%Y-%m-%dT%H:00:00Z", time.gmtime(t))  # noqa: E731  the report takes whole hours
+    ask = {"data": {"breakdowns": ["AD_ID"], "fields": ["IMPRESSIONS"], "starts_at": hour(time.time() - running.DAYS * 86400), "ends_at": hour(time.time())}}
+    out, path, params = {}, base + "/reports", {"page.size": 1000}
+    try:
+        while path:
+            got = api.call(path, params, body=ask)
+            for m in (got.get("data") or {}).get("metrics") or []:
+                out[str(m.get("ad_id"))] = out.get(str(m.get("ad_id")), 0) + int(m.get("impressions") or 0)
+            path, params = (got.get("pagination") or {}).get("next_url"), None
+    except RuntimeError as e:
+        log.append("What each ad delivered lately could not be read (%s)" % str(e)[:160])
+        return None
+    return out
+
+
+def run_facts(camp, grp, ad, seen):
+    s = status_of(camp, grp, ad)
+    return running.facts("" if s == "active" else s.capitalize(), None if seen is None else seen.get(str(ad["id"]), 0),
+                         (camp.get("start_time"), grp.get("start_time")), (camp.get("end_time"), grp.get("end_time")))
+
+
 def pull(client):
     api, log = Api(), []
     account = find_account(api, client)
@@ -242,6 +269,7 @@ def pull(client):
         list(ex.map(read_post, sorted({a["post_id"] for a in raw if a.get("post_id")})))
     if failed:
         log.append("%d ad posts could not be read (%s)" % (len(failed), failed[0][:120]))
+    seen = impressions(api, base, log) if raw else {}
     out, now = [], time.time()
     for ad in raw:
         grp = groups[ad["ad_group_id"]]
@@ -253,7 +281,7 @@ def pull(client):
         out.append(dict(p, id=ad["id"], name=_txt(ad.get("name")), created=_day(ad.get("created_at")), status=status_of(camp, grp, ad),
                         rejection=_txt(ad.get("rejection_reason")).replace("_", " ").capitalize(), campaign=_txt(camp.get("name")) or camp["id"],
                         adset=_txt(grp.get("name")) or grp["id"], profile=_txt(ad.get("profile_username")), postUrl=ad.get("post_url") or "",
-                        settings=settings(camp, grp, currency), preview=preview))
+                        settings=settings(camp, grp, currency), preview=preview, run=run_facts(camp, grp, ad, seen)))
     for m in log:
         print("  !", m)
     return {"version": CACHE_VERSION, "pulledAt": time.strftime("%Y-%m-%d %H:%M"), "pulledTs": time.time(),

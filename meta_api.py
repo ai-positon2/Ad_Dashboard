@@ -27,22 +27,23 @@ from datetime import datetime
 from html import unescape
 
 import gads_api
+import running
 
 GRAPH = "https://graph.facebook.com/" + os.environ.get("META_API_VERSION", "v23.0").strip()
-CACHE_VERSION = 10             # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too; 9: previews only for the placements the ad set runs in, with Reels and Facebook Story
+CACHE_VERSION = 11             # 2: the real format, placement pictures, Advantage+ and optimization settings; 3: paused ads too; 4: enhancements grouped as in Ads Manager; 5: no leftover story picture; 6: only pictures a placement rule names; 7: the UGC partnership-ad check; 8: "UGC" is matched with "_" or "-" next to it too; 9: previews only for the placements the ad set runs in, with Reels and Facebook Story; 11: schedules and what each ad delivered lately
 # the ads read: running, paused at any level, and waiting on review; archived and deleted ones are left out
 STATUSES = ["ACTIVE", "PAUSED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "PENDING_REVIEW", "IN_PROCESS", "WITH_ISSUES", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO"]
 MAX_ADS = 300
 PREVIEW_FORMATS = (("MOBILE_FEED_STANDARD", "Facebook feed"), ("INSTAGRAM_STANDARD", "Instagram feed"), ("INSTAGRAM_STORY", "Instagram Story"))
 # with placements chosen by hand, Meta is asked only for the previews of the placements the ad set runs in (its targeting names them: facebook_positions, instagram_positions)
 EXTRA_PREVIEWS = (("INSTAGRAM_REELS", "Instagram Reels"), ("FACEBOOK_STORY_MOBILE", "Facebook Story"), ("FACEBOOK_REELS_MOBILE", "Facebook Reels"))
-AD_FIELDS = ("id,name,effective_status,created_time,campaign{id,name,objective},adset{id,name,targeting},"
+AD_FIELDS = ("id,name,effective_status,created_time,campaign{id,name,objective,start_time,stop_time},adset{id,name,targeting,start_time,end_time},"
              "creative{id,name,object_type,title,body,image_url,image_hash,thumbnail_url,video_id,call_to_action_type,link_url,"
              "object_story_spec,asset_feed_spec,instagram_permalink_url,effective_object_story_id}")
 # the settings read on top: Advantage+ creative enhancements and multi-advertiser ads, the ad set's goal and bid, the campaign's budget. A field Meta refuses
 # for an account drops these extras (the ads are read with AD_FIELDS) and says so, never the ads.
-EXTRA_FIELDS = ("id,name,effective_status,created_time,campaign{id,name,objective,daily_budget,lifetime_budget,bid_strategy,smart_promotion_type},"
-                "adset{id,name,targeting,optimization_goal,bid_strategy,billing_event,destination_type,daily_budget,lifetime_budget},"
+EXTRA_FIELDS = ("id,name,effective_status,created_time,campaign{id,name,objective,start_time,stop_time,daily_budget,lifetime_budget,bid_strategy,smart_promotion_type},"
+                "adset{id,name,targeting,start_time,end_time,optimization_goal,bid_strategy,billing_event,destination_type,daily_budget,lifetime_budget},"
                 "creative{id,name,object_type,title,body,image_url,image_hash,thumbnail_url,video_id,call_to_action_type,link_url,"
                 "object_story_spec,asset_feed_spec,instagram_permalink_url,effective_object_story_id,degrees_of_freedom_spec,contextual_multi_ads,"
                 "facebook_branded_content,instagram_branded_content}")
@@ -410,6 +411,25 @@ def account_hold(account):
     return {"hold": "", "payment": False}
 
 
+def impressions(api, act, log):
+    """{ad id: impressions} over the last 7 days and today (Meta's last_7d stops at yesterday), or None when Meta would not say."""
+    out = {}
+    for preset in ("last_%dd" % running.DAYS, "today"):
+        rows = _soft(log, "What each ad delivered lately", lambda: api.pages(act + "/insights", {"level": "ad", "fields": "ad_id,impressions", "date_preset": preset, "limit": 200}, limit=10000), None)
+        if rows is None:
+            return None
+        for r in rows:
+            out[r.get("ad_id")] = out.get(r.get("ad_id"), 0) + int(r.get("impressions") or 0)
+    return out
+
+
+def run_facts(ad, seen):
+    """Meta keeps an ad ACTIVE after its ad set's end date, so the dates are read too."""
+    s, camp, group = str(ad.get("effective_status") or ""), ad.get("campaign") or {}, ad.get("adset") or {}
+    why = "" if s == "ACTIVE" else s.replace("ADSET", "AD_SET").replace("_", " ").capitalize() or "Not running"
+    return running.facts(why, None if seen is None else seen.get(ad.get("id"), 0), (camp.get("start_time"), group.get("start_time")), (camp.get("stop_time"), group.get("end_time")))
+
+
 def pull(client):
     if not wanted(client):
         raise RuntimeError("no meta_account_id for this client")
@@ -477,6 +497,7 @@ def pull(client):
     if parsed and not any(prevs.values()):
         log.append("Meta gave no preview links for these ads, so the 'Open Meta's preview' buttons are hidden")
 
+    seen = impressions(api, act, log) if parsed else {}
     out_ads = []
     for a in ads:
         p = parsed.get(a.get("id"))
@@ -498,7 +519,7 @@ def pull(client):
             "page": {"name": pg.get("name") or client.get("name") or account.get("name") or "", "picture": pg.get("picture") or "", "ig": pg.get("ig") or "", "igPicture": pg.get("igPicture") or ""},
             "slots": p["slots"], "enhancements": enhancements(a.get("creative")), "optimization": optimization(a),
             "previews": prevs.get(a["id"]) or [], "igPermalink": (a.get("creative") or {}).get("instagram_permalink_url") or "",
-            "ugc": ugc_check(a.get("name"), p["page_id"], brand_page_id, p["branded"]),
+            "run": run_facts(a, seen), "ugc": ugc_check(a.get("name"), p["page_id"], brand_page_id, p["branded"]),
         })
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     print(f"Meta API: {act}, {len(out_ads)} ads ({sum(a['status'] == 'ACTIVE' for a in out_ads)} active), {api.requests} requests, {time.time() - t0:.0f}s")

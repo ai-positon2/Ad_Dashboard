@@ -2,8 +2,10 @@
 
     python tests/test_gpt_api.py      (or pytest)
 """
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -36,6 +38,10 @@ class FakeApi(gpt_api.Api):
             if self.refuse:
                 raise RuntimeError("OpenAI answered 403: not allowed")
             return {"data": [{"body": '<iframe src="https://ads.openai.com/preview/abc?x=1&amp;y=2"></iframe>'}]}
+        if path == "ad_account/insights":
+            span = json.loads(dict(params)["time_ranges[]"])
+            assert dict(params)["aggregation_level"] == "ad" and span["end"] - span["start"] == 7 * 86400 and span["end"] <= time.time()
+            return {"data": [{"ad_id": "ad_1", "impressions": 40}], "has_more": False}
         if path == "ad_account":
             return ACCOUNT
         if path == "campaigns":
@@ -69,6 +75,7 @@ def test_pull_reads_ads_settings_and_previews():
     s = a["settings"]
     assert s["bidding"] == "Clicks (CPC)" and s["bid"] == "$2.50 max CPC" and s["budget"] == "$5,000"
     assert s["platforms"] == ["Web"] and s["locations"] == 1 and s["hints"] == ["customer data"]
+    assert a["run"]["why"] == "" and a["run"]["seen"] == 40 and m["run"]["why"] == "Paused" and m["run"]["seen"] == 0
     assert m["format"] == "multi" and len(m["images"]) == 4 and m["status"] == "paused" and m["review"] == "In review"
     assert m["settings"]["bid"] == "$60.00 max CPM"                 # 60000 micros per impression is a $60 CPM
     assert m["preview"] == ""                                        # previews only for ads that are running

@@ -153,6 +153,8 @@ class FakeGraph:
                     {"id": "2", "name": "Team video", "effective_status": "ACTIVE", "campaign": {"name": "Prospecting"}, "adset": {"name": "IG only", "targeting": {"publisher_platforms": ["instagram"]}}, "creative": VIDEO}]
         if path.endswith("/adimages"):
             return [{"hash": "h1", "url": "https://scontent.x/h1.jpg"}]
+        if path.endswith("/insights"):
+            return [{"ad_id": "1", "impressions": "30" if params["date_preset"] == "last_7d" else "5"}]
         return []
 
 
@@ -168,6 +170,7 @@ def test_a_pull_reads_ads_pictures_videos_page_and_previews(monkeypatch=None):
     img, vid = out["ads"]
     assert img["images"] == ["https://scontent.x/h1.jpg"] and img["ctaText"] == "Book now" and img["page"]["ig"] == "soteriskin" and img["placements"]["automatic"] is True
     assert img["previews"][0] == {"format": "MOBILE_FEED_STANDARD", "label": "Facebook feed", "url": "https://www.facebook.com/ads/api/preview_iframe.php?d=AQ&t=AQ"} and len(img["previews"]) == 3
+    assert img["run"] == {"why": "", "seen": 35, "starts": 0, "ends": 0} and vid["run"]["seen"] == 0  # both days added; no row for an ad nobody saw
     assert img["ugc"] is None and vid["ugc"] is None  # neither ad's name says "UGC"
     assert vid["ctaText"] == "Learn more"
     assert vid["videos"] == [{"id": "900", "thumb": "https://x/big.jpg", "url": "https://www.facebook.com/soteri/videos/900/", "length": 14.5}] and vid["placements"]["networks"] == ["instagram"]

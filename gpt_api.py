@@ -3,6 +3,7 @@
 Read only. One ad account per key: the key named by clients.json `chatgpt_key_env` (OPENAI_ADS_API_KEY by default) is created in
 ChatGPT Ads Manager under Settings and is scoped to that one account. What is read:
   GET /ad_account, /campaigns, /ad_groups?campaign_id=, /ads?ad_group_id=, and /ads/{id} for an ad with several images.
+  GET /ad_account/insights per ad for the last 7 days, to tell the ads that run from those only switched on.
   POST /ads/{id}/preview, OpenAI's own preview (it changes nothing on the ad; the link lasts 24 hours). A refused preview drops the link only.
 Archived ads are left out; paused ones are kept and labelled, since a new account often has little running.
 """
@@ -16,9 +17,10 @@ import urllib.parse
 import urllib.request
 
 import gads_api
+import running
 
 BASE = os.environ.get("OPENAI_ADS_API_BASE", "https://api.ads.openai.com/v1").rstrip("/")
-CACHE_VERSION = 2              # 2: pictures resolved from the ad itself, previews sent as JSON
+CACHE_VERSION = 3              # 2: pictures resolved from the ad itself, previews sent as JSON; 3: schedules and what each ad delivered lately
 MAX_ADS = 400
 BIDDING = {"impressions": "Impressions (CPM)", "clicks": "Clicks (CPC)", "conversions": "Conversions (optimised CPC)"}
 REVIEW = {"approved": "Approved", "in_review": "In review", "rejected": "Rejected"}
@@ -161,11 +163,33 @@ def status_of(*objs):
     return "active"
 
 
+def impressions(api, log):
+    """{ad id: impressions} since 7 days ago, or None when OpenAI would not say."""
+    now = int(time.time())
+    ask = [("aggregation_level", "ad"), ("time_granularity", "none"), ("fields[]", "ad.id"), ("fields[]", "ad.impressions"), ("limit", 2000),
+           ("time_ranges[]", json.dumps({"type": "unix_range", "start": now // 3600 * 3600 - running.DAYS * 86400, "end": now // 3600 * 3600}))]
+    try:
+        rows = api.call("ad_account/insights", ask).get("data") or []
+    except RuntimeError as e:
+        log.append("What each ad delivered lately could not be read (%s)" % str(e)[:160])
+        return None
+    out = {}
+    for r in rows:
+        out[r.get("ad_id")] = out.get(r.get("ad_id"), 0) + int(r.get("impressions") or r.get("ad_impressions") or 0)
+    return out
+
+
+def run_facts(camp, grp, ad, seen):
+    s, review = status_of(camp, grp, ad), str(ad.get("review_status") or "")
+    why = s.capitalize() if s != "active" else REVIEW.get(review, review.replace("_", " ").capitalize()) if review not in ("", "approved") else ""
+    return running.facts(why, None if seen is None else seen.get(ad["id"], 0), (camp.get("start_time"), grp.get("start_time")), (camp.get("end_time"), grp.get("end_time")))
+
+
 def pull(client):
     api, log = Api(client), []
     account = api.call("ad_account")
     currency = account.get("currency_code") or ""
-    out = []
+    seen, out = impressions(api, log), []
     for camp in api.pages("campaigns"):
         if str(camp.get("status") or "").lower() == "archived":
             continue
@@ -187,7 +211,7 @@ def pull(client):
                 out.append(dict(p, id=ad["id"], name=_txt(ad.get("name")), created=_day(ad.get("created_at")),
                                 status=status_of(camp, grp, ad), review=REVIEW.get(ad.get("review_status"), str(ad.get("review_status") or "")),
                                 campaign=_txt(camp.get("name")) or camp["id"], adset=_txt(grp.get("name")) or grp["id"],
-                                settings=settings(camp, grp, currency), preview=""))
+                                settings=settings(camp, grp, currency), preview="", run=run_facts(camp, grp, ad, seen)))
     if len(out) >= MAX_ADS:
         log.append("Only the first %d ads are shown" % MAX_ADS)
     refused = 0

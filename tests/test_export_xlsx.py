@@ -14,12 +14,12 @@ import export_xlsx  # noqa: E402
 
 ISSUE = {"field": "Headline", "text": "Subsribe and Save", "o": 0, "n": 8, "kind": "Spelling", "msg": "Possible spelling mistake found.", "fix": ["Subscribe"]}
 PAYLOAD = {
-    "ads": [{"id": 1, "kind": "RSA", "account": "Acme", "campaign": "Brand", "adGroup": "acme", "served": True, "impressions": 20,
+    "ads": [{"id": 1, "kind": "RSA", "account": "Acme", "campaign": "Brand", "adGroup": "acme", "served": True, "active": True, "why": "", "impressions": 20,
              "strength": "Good", "headlines": ["Acme Cream", "Get 20% Off"], "descriptions": ["Soothes skin."], "finalUrl": "https://acme.test",
              "path1": "shop", "ext": {"sitelinks": [{"x": "Shop", "l": ["All products"]}], "callouts": ["Free shipping"],
                                       "promotions": [{"x": "15% off the kit", "l": ["unknown"]}]},
              "copy": {"issues": [], "promos": {"codes": [], "offers": [{"kind": "Percent off", "text": "Get 20% Off"}]}}}],
-    "meta": {"ads": [{"id": "m1", "name": "Static 1", "status": "PAUSED", "campaign": "Sales", "adset": "Feed", "format": "image",
+    "meta": {"ads": [{"id": "m1", "name": "Static 1", "status": "PAUSED", "active": False, "why": "Paused", "campaign": "Sales", "adset": "Feed", "format": "image",
                       "primary": ["Use code GLOW20"], "headline": ["Subsribe and Save"], "description": [], "ctaText": "Shop now",
                       "enhancements": {"items": [{"label": "Site links", "group": "setup", "on": False}, {"label": "Add music", "group": "creative", "on": True}]},
                       "optimization": {"goal": "Purchases", "bid": "Highest volume"}, "placements": {"automatic": True},
@@ -34,11 +34,11 @@ def test_a_sheet_per_platform_and_no_copy_check_sheet():
     wb = load_workbook(path)
     assert wb.sheetnames == ["Google", "Meta"]                                   # an empty platform gets no sheet, and the copy check is only on the page
     g = {h.value: c.value for h, c in zip(wb["Google"][1], wb["Google"][2])}
-    assert (g["Headlines"], g["Sitelinks"], g["Promotion assets"], g["Offers in the copy"], g["Served"]) == (
-        "Acme Cream\nGet 20% Off", "Shop | All products", "15% off the kit", "Get 20% Off", "Yes")
+    assert (g["Headlines"], g["Sitelinks"], g["Promotion assets"], g["Offers in the copy"], g["Status"]) == (
+        "Acme Cream\nGet 20% Off", "Shop | All products", "15% off the kit", "Get 20% Off", "Active")
     m = {h.value: c.value for h, c in zip(wb["Meta"][1], wb["Meta"][2])}
     assert (m["Status"], m["Promo codes"], m["Creative setup off"], m["Advantage+ enhancements on"], m["Placements"], m["Copy issues"]) == (
-        "PAUSED", "GLOW20", "Site links", "Add music", "Automatic", 1)
+        "Paused", "GLOW20", "Site links", "Add music", "Automatic", 1)
 
 
 def test_no_ad_strength_column_when_the_dashboard_hides_it():
@@ -58,6 +58,14 @@ def test_a_dashboard_with_the_copy_check_hidden_has_no_copy_issues_column():
         export_xlsx.write(dict(PAYLOAD, hideCopyCheck=True), path)
         wb = load_workbook(path)
         assert all("Copy issues" not in [c.value for c in ws[1]] for ws in wb)
+
+
+def test_the_running_ads_come_first():
+    with tempfile.TemporaryDirectory() as d:
+        path, meta = Path(d) / "x.xlsx", PAYLOAD["meta"]["ads"][0]
+        export_xlsx.write(dict(PAYLOAD, meta={"ads": [meta, dict(meta, id="m2", active=True, why=""), dict(meta, id="m3", why="Ended")]}), path)
+        assert [(r[0].value, r[2].value) for r in load_workbook(path)["Meta"].iter_rows(min_row=2)] == [("m2", "Active"), ("m1", "Paused"), ("m3", "Ended")]
+
 
 def _pic(folder, name, size):
     from PIL import Image

@@ -20,10 +20,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
+
+import running
 
 API = "https://googleads.googleapis.com/v24"
 PREVIEW_API = "https://googleads.googleapis.com/v23"  # v24 changed the shareable-preview request shape; v23 is documented and works
@@ -37,7 +40,7 @@ ROOT = Path(__file__).parent
 _VOLUME = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
 CACHE_DIR = Path(os.environ.get("GADS_CACHE_DIR") or (Path(_VOLUME) / "gads_cache" if _VOLUME else ROOT / "cache"))
 CACHE_HOURS = float(os.environ.get("GADS_CACHE_HOURS", "12"))
-CACHE_VERSION = 3  # bump when the pulled data gains a field, so older caches are discarded instead of reused (3: image extensions Google will not show are left out)
+CACHE_VERSION = 4  # bump when the pulled data gains a field, so older caches are discarded instead of reused (3: image extensions Google will not show are left out; 4: what each ad delivered lately)
 MIN_REFRESH_MINUTES = float(os.environ.get("GADS_MIN_REFRESH_MINUTES", "10"))  # floor between manual refreshes
 FORCE = threading.Event()  # set by the dashboard's "Refresh" link: pull again even inside the cache window
 
@@ -612,6 +615,38 @@ def strengths(api, acct, log):
     return out
 
 
+# ------------------------------------------------- what is really running
+def delivery(api, acct, log):
+    """{"ad": {ad id: rec}, "ag": {asset group id: rec}} for every switched-on ad, rec = [Google's primary status, its reasons, impressions since 7 days ago or None]."""
+    cid, out = acct["id"], {"ad": {}, "ag": {}}
+    try:
+        today = datetime.now(ZoneInfo(acct.get("tz") or "UTC")).date()
+    except (ZoneInfoNotFoundError, ValueError):
+        today = datetime.now(timezone.utc).date()
+    window = f"segments.date BETWEEN '{today - timedelta(days=running.DAYS)}' AND '{today}'"
+    on = "campaign.status = 'ENABLED' AND "
+    for key, res, rid, where, get in (
+            ("ad", "ad_group_ad", "ad_group_ad.ad.id", on + "ad_group.status = 'ENABLED' AND ad_group_ad.status = 'ENABLED'", lambda r: (r["adGroupAd"]["ad"]["id"], r["adGroupAd"])),
+            ("ag", "asset_group", "asset_group.id", on + "asset_group.status = 'ENABLED'", lambda r: (r["assetGroup"]["id"], r["assetGroup"]))):
+        try:
+            for r in api.search(cid, f"SELECT {rid}, {res}.primary_status, {res}.primary_status_reasons FROM {res} WHERE {where}"):
+                i, o = get(r)
+                out[key][str(i)] = [o.get("primaryStatus", ""), o.get("primaryStatusReasons", []), None]
+        except ApiError as e:
+            log(f"{res} status query failed (continuing): {e}")
+        try:
+            seen = {}
+            for r in api.search(cid, f"SELECT {rid}, metrics.impressions FROM {res} WHERE {window} AND metrics.impressions > 0 AND {where}"):
+                i = str(get(r)[0])
+                seen[i] = seen.get(i, 0) + int(g(r, "metrics", "impressions", default=0) or 0)
+        except ApiError as e:
+            log(f"{res} last-{running.DAYS}-days query failed (continuing): {e}")
+            continue
+        for i in set(out[key]) | set(seen):
+            out[key].setdefault(i, ["", [], None])[2] = seen.get(i, 0)
+    return out
+
+
 # ------------------------------------------------------ Google's preview links
 def previews(api, acct, groups, now, log):
     """Google's own shareable preview link for each PMax asset group. Google supports no other ad type
@@ -677,8 +712,9 @@ def _pull_account(api, acct, now):
     live = live_assets(api, acct, now, log)
     perf = performance(api, acct, now, log)
     st = strengths(api, acct, log)
+    ran = delivery(api, acct, log)
     groups = {r[6]: (r[3], r[5]) for r in live if r[2] == "ASSET_GROUP"}  # owner id -> (campaign, asset group)
-    return {"rsa": rsa, "pmax": pmax, "live": live, "perf": perf, "strengths": st,
+    return {"rsa": rsa, "pmax": pmax, "live": live, "perf": perf, "strengths": st, "delivery": ran,
             "previews": previews(api, acct, groups, now, log) + dg_previews(api, acct, now, log), "log": msgs}
 
 
@@ -699,12 +735,15 @@ def pull(client):
     with ThreadPoolExecutor(WORKERS) as pool:
         results = list(pool.map(lambda a: _pull_account(api, a, now), accounts))
     out = {"version": CACHE_VERSION, "pulledAt": now, "pulledTs": time.time(), "accounts": [a["name"] for a in accounts], "log": [],
-           "rsa": [], "pmax": [], "live": [], "perf": [], "previews": [], "strengths": {"ad": {}, "ag": {}, "themes": {}}}
+           "rsa": [], "pmax": [], "live": [], "perf": [], "previews": [], "strengths": {"ad": {}, "ag": {}, "themes": {}},
+           "delivery": {"ad": {}, "ag": {}}}
     for r in results:
         for k in ("rsa", "pmax", "live", "perf", "previews", "log"):
             out[k] += r[k]
         for k in ("ad", "ag", "themes"):
             out["strengths"][k].update(r["strengths"][k])
+        for k in ("ad", "ag"):
+            out["delivery"][k].update(r["delivery"][k])
     if api.quota_hit:  # the per-query guards swallow errors, so a cut-short pull would otherwise look like a good one
         raise RuntimeError("Google Ads API daily quota ran out during the pull; discarding the partial data")
     if not (out["rsa"] or out["pmax"] or out["live"]):

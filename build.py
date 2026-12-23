@@ -32,6 +32,7 @@ import gpt_api
 import meta_api
 import previews
 import reddit_api
+import running
 
 ROOT = Path(__file__).parent
 CLIENTS = json.loads((ROOT / "clients.json").read_text(encoding="utf-8"))
@@ -840,6 +841,7 @@ def main():
     payload["gpt"], payload["gptError"] = load_gpt(assets, forced, logo=logo)
     payload["reddit"], payload["redditError"] = load_reddit(assets, forced, logo=logo)
     payload["landing"], payload["landingError"] = build_landing(ads)
+    running.mark(payload, (api_data or {}).get("delivery"))
     attach_copy(payload, forced)
     DIST.mkdir(parents=True, exist_ok=True)
     if CLIENT.get("download"):  # the ads as an Excel file, from the same data as the page, with a picture of each ad's preview
