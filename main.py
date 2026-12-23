@@ -212,8 +212,8 @@ def account_facts(data, account):
     facts.update({
         "currency": perf[0]["currency"],
         "enabled_campaigns": len(perf),
-        "live_ads_total": sum(p["liveAds"] for p in perf),
-        "live_ads_by_channel": by_channel,
+        "ads_running": sum(1 for a in ads if a.get("active")),  # what the page calls active (running.py)
+        "ads_switched_on_by_channel": by_channel,
         "last_30_days": {
             "spend": cost, "clicks": clicks, "impressions": impr, "conversions": round(conv, 1),
             "ctr_pct": round(clicks / impr * 100, 2) if impr else None,
