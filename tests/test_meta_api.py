@@ -147,7 +147,7 @@ class FakeGraph:
     def pages(self, path, params, limit=meta_api.MAX_ADS):
         self.asked.append(path)
         if path.endswith("/ads"):
-            assert "ACTIVE" in json.loads(params["effective_status"]) and "CAMPAIGN_PAUSED" in json.loads(params["effective_status"]) and "ARCHIVED" not in json.loads(params["effective_status"])
+            assert "ARCHIVED" not in json.loads(params["effective_status"])      # running ads and the others are asked for separately (see read_all_ads)
             return [{"id": "1", "name": "Facial offer", "effective_status": "ACTIVE", "created_time": "2026-10-01T10:00:00+0000", "campaign": {"name": "Prospecting", "objective": "OUTCOME_LEADS"},
                      "adset": {"name": "Denver 25-54", "targeting": {}}, "creative": IMAGE},
                     {"id": "2", "name": "Team video", "effective_status": "ACTIVE", "campaign": {"name": "Prospecting"}, "adset": {"name": "IG only", "targeting": {"publisher_platforms": ["instagram"]}}, "creative": VIDEO}]
@@ -358,3 +358,23 @@ def test_a_page_the_outgoing_release_saves_during_a_deploy_is_built_again(tmp_pa
     (tmp_path / "built_by.txt").write_text(build.code_id())  # our own page is kept, not built twice
     site.schedule_first_build()
     assert site.next_build > 0
+
+
+def test_every_running_ad_is_read_even_past_the_cap_that_holds_for_the_ads_not_running():
+    import meta_api as m
+    calls = []
+
+    class Api:
+        def pages(self, path, params, limit=300):
+            st = json.loads(params["effective_status"])
+            calls.append((st, limit))
+            n = 450 if st == ["ACTIVE"] else 400
+            return [{"id": ("a%d" if st == ["ACTIVE"] else "p%d") % i, "effective_status": st[0]} for i in range(n)][:limit]
+
+    log = []
+    ads = m.read_all_ads(Api(), "act_1", "id", log)
+    running = [a for a in ads if a["effective_status"] == "ACTIVE"]
+    assert len(running) == 450 and len(ads) - len(running) == m.MAX_ADS == 300     # 450 running ads read in full; the others stop at 300
+    assert calls[0][0] == ["ACTIVE"] and "ACTIVE" not in calls[1][0] and "CAMPAIGN_PAUSED" in calls[1][0] and "ARCHIVED" not in calls[1][0]
+    assert len(log) == 1 and "not running" in log[0]                               # only the cut-off is announced
+    assert len({a["id"] for a in ads}) == len(ads)
