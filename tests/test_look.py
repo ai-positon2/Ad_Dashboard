@@ -132,3 +132,36 @@ def test_the_top_of_an_ad_shows_its_facts_links_and_copies_the_id(tmp_path, brow
         assert page.evaluate("navigator.clipboard.readText()") == str(first["id"])
         b.close()
     assert not errors
+
+
+def test_an_empty_list_says_why_and_offers_the_way_out(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    d = data()
+    for ad in d["meta"]["ads"]:
+        ad.update(active=False, why="Campaign paused")
+    page_file, n = tp.site(tmp_path, d), len(d["meta"]["ads"])
+    with sync_playwright() as p:
+        b = chromium(p)
+        page, errors = b.new_page(), []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(page_file.as_uri())
+        items = page.locator("#list .item")
+        for plat in ("google", "reddit", "gpt"):  # everything runs here
+            page.click(f'#f-plat [data-v="{plat}"]')
+            total = items.count()
+            page.click('#f-mstat:not([hidden]) [data-v="paused"], #f-mfmt:not([hidden]) [data-v="paused"]')
+            assert "is running" in page.inner_text("#list .none b"), plat
+            page.click("#list .nbtn")
+            assert items.count() == total, plat
+        page.click('#f-plat [data-v="meta"]')
+        page.click('#f-mstat [data-v="active"]')  # nothing runs here
+        text = page.inner_text("#list .none")
+        assert "No Meta ads are running right now" in text and f"{n} ad" in text and "paused" in text and "no ad to preview" in page.inner_text("#detail")
+        page.click("#list .nbtn")
+        assert items.count() == n and page.get_attribute('#f-mstat [data-v="paused"]', "aria-pressed") == "true"
+        page.fill("#f-q", "<i>zzqq</i>")
+        assert "No ads match" in page.inner_text("#list .none") and "<i>zzqq</i>" in page.inner_text("#list .none")
+        page.click("#list .nbtn")
+        assert items.count() == n and page.input_value("#f-q") == ""
+        b.close()
+    assert not errors
