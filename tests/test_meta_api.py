@@ -345,3 +345,16 @@ def test_a_name_that_matches_no_account_or_several_is_an_error_naming_the_fix():
 def test_a_saved_page_older_than_the_deployed_code_is_built_again():
     import main
     assert main.code_changed_at() > 0
+
+
+def test_a_page_the_outgoing_release_saves_during_a_deploy_is_built_again(tmp_path):
+    import build
+    import main
+    site = main.Site("x", {}, "x", tmp_path)
+    (tmp_path / "index.html").write_text("page")  # newer than every code file
+    (tmp_path / "built_by.txt").write_text("the release before")
+    site.schedule_first_build()
+    assert site.next_build == 0.0
+    (tmp_path / "built_by.txt").write_text(build.code_id())  # our own page is kept, not built twice
+    site.schedule_first_build()
+    assert site.next_build > 0

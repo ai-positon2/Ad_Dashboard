@@ -775,6 +775,15 @@ def attach_copy(payload, forced=False):
         print("  !", m)
 
 
+def code_id():
+    """A short fingerprint of the code and settings a page is built from."""
+    h = hashlib.sha256()
+    for f in sorted(ROOT.glob("*.py")) + [ROOT / "clients.json", ROOT / "dashboard" / "template.html"]:
+        if f.exists():
+            h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:16]
+
+
 def page_html(payload):
     template = (ROOT / "dashboard" / "template.html").read_text(encoding="utf-8").replace("__CLIENT__", CLIENT["name"])
     blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -861,6 +870,7 @@ def main():
     tmp = DIST / "index.html.tmp"
     tmp.write_text(html, encoding="utf-8")
     tmp.replace(DIST / "index.html")  # atomic swap: the web server never serves a half-written page
+    (DIST / "built_by.txt").write_text(code_id(), encoding="utf-8")  # lets the server see a page saved by another release
     (DIST / "data.json").write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
 
     kinds = defaultdict(int)

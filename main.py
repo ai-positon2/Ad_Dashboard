@@ -101,12 +101,17 @@ class Site:
         self.password = os.environ.get(f"DASH_PASSWORD_{key.upper()}", PASSWORD)
         self.next_build = 0.0
 
+    def built_by_this_release(self):
+        """The time alone is not enough: during a deploy the outgoing server can still save a page after the new one's files are in place."""
+        mark = self.dist / "built_by.txt"
+        return mark.exists() and mark.read_text(encoding="utf-8").strip() == build.code_id()
+
     def schedule_first_build(self):
         """A build on disk (persistent volume) that is still fresh is served as is; otherwise build straight away."""
         page = self.dist / "index.html"
         self.next_build = page.stat().st_mtime + REBUILD_HOURS * 3600 if page.exists() else 0.0
-        if page.exists() and page.stat().st_mtime < code_changed_at():
-            self.next_build = 0.0  # the saved page predates this deploy (new settings or template), so build it again instead of serving the old one
+        if page.exists() and (page.stat().st_mtime < code_changed_at() or not self.built_by_this_release()):
+            self.next_build = 0.0  # the saved page comes from another release (new settings or template), so build it again instead of serving the old one
         if page.exists():  # served from the saved build, so /healthz shouldn't call it "building"
             self.status["last_ok"] = datetime.fromtimestamp(page.stat().st_mtime).isoformat(timespec="seconds")
 
