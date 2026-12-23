@@ -73,11 +73,14 @@ BUILDING_PAGE = b"""<!doctype html><meta charset="utf-8"><meta http-equiv="refre
 <p>Building the dashboard. This page refreshes in a few seconds.</p>"""
 
 
-def refresh_page(prefix):
-    return (f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="75;url={prefix}">'
+def refresh_page():
+    """The page shown while a refresh runs. It goes back by a RELATIVE address: the dashboard is also reached through the client portal
+    (/<client>/agents/ad-previews/dashboard/), where its own /<slug>/ address does not exist and the reader landed on a 404."""
+    back = "../?refreshed=1"   # this page is <dashboard>/api/rebuild, so ../ is the dashboard itself, on either address
+    return (f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="75;url={back}">'
             '<title>Ad Previews</title><body style="font:16px system-ui;padding:40px;color:#333">'
             "<p>Refreshing the data. The dashboard reloads with the new data in about a minute.</p>"
-            f'<p><a href="{prefix}">Back to the dashboard now</a></p>').encode()
+            f'<p><a href="{back}">Back to the dashboard now</a></p>').encode()
 
 
 def code_changed_at():
@@ -385,7 +388,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             site.force = True  # re-query Google Ads (rate-limited), not just rebuild from the cache
             site.rebuild_now.set()
             wake.set()
-            return self._send(202, refresh_page(site.prefix), "text/html; charset=utf-8")
+            return self._send(202, refresh_page(), "text/html; charset=utf-8")
         if self.path.startswith("/api/summary"):
             return self._summary()
         if self.path.startswith("/api/comments"):
