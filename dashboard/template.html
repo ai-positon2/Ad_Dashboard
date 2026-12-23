@@ -1391,8 +1391,26 @@ async function loadAiSummary(acc){
     sumState.cache[acc]=html;done(html);
   }catch(e){done(`<p class="err">The AI-written summary runs on the hosted dashboard. The figures above are live from the data.</p>`)}
 }
+/* ---------- one card per ad for the Excel download (previews.py photographs it): the same renderers as the page, at phone width ---------- */
+function exportCard(plat,id){
+  if(plat==="meta"){
+    const ad=mads.find(a=>a.rawId===id),was=state.mplace;if(!ad)return "";
+    state.mplace=mTabs(ad)[0][0];  /* the first placement the ad set runs in */
+    try{return mPreview(ad,mCombos(ad)[0])}finally{state.mplace=was}
+  }
+  if(plat==="reddit"||plat==="gpt"){
+    const key=plat==="gpt"?"gview":"rview",was=state[key],ad=(plat==="gpt"?gptAds:rdAds).find(a=>a.rawId===id);if(!ad)return "";
+    state[key]="mobile";
+    try{return plat==="gpt"?gPreview(ad):rPreview(ad)}finally{state[key]=was}
+  }
+  const ad=ads.find(a=>String(a.id)===id),all=ad?allCombos(ad):[];if(!all.length)return "";
+  const pic=all.find(c=>(ad.kind==="DG"||c.cat==="IMAGE")&&pickImg(c.parts,[])),vid=all.find(c=>(ad.kind==="DG"||c.cat==="VIDEO")&&c.parts.some(p=>p.vid));
+  if(ad.kind==="PMAX"){if(pic)return displayCard(ad,pic);if(vid)return youtubeCard(ad,vid)}
+  if(ad.kind==="DG")return pic?discoverCard(ad,pic):vid?youtubeCard(ad,vid):gmailRow(ad,all[0]);
+  return serp(ad,all.find(c=>!c.cat||c.cat==="TEXT")||all[0],"mobile");
+}
 if(DATA.download){const a=$("#dlBtn");a.href=DATA.download;a.download=`${DATA.client} ads ${String(DATA.builtAt).slice(0,10)}.xlsx`;
-  a.title=`Every ad on every platform, with its copy check, as built ${DATA.builtAt}`;a.hidden=false}
+  a.title=`Every ad on every platform, with a picture of each${DATA.hideCopyCheck?"":" and its copy check"}, as built ${DATA.builtAt}`;a.hidden=false}
 $("#sumBtn").addEventListener("click",()=>{sumState.account=state.account;renderSummary();const d=$("#sumDlg");if(!d.open)d.showModal()});
 $("#sumDlg").addEventListener("click",e=>{
   if(e.target.id==="sumDlg"||e.target.closest("#sumClose")){$("#sumDlg").close();return}
