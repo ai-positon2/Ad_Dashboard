@@ -28,6 +28,7 @@
   },
   "oia": {
     "name": "OIA",
+    "download": true,
     "sheet_id": "1V_6OsdBZGJRclrSr_WSEfOcnex5Q3vd2anLpllsO7Cc",
     "domain": "",
     "account_prefix": "",
@@ -37,6 +38,7 @@
   },
   "mchale": {
     "name": "McHale Landscaping",
+    "download": true,
     "hide_copy_check": true,
     "meta_account_name": "McHale",
     "reddit_ads": true,
@@ -69,6 +71,7 @@
   },
   "gd": {
     "name": "42 North Dental",
+    "download": true,
     "domain": "",
     "account_prefix": "",
     "source": "api",
@@ -88,6 +91,7 @@
   },
   "inspire": {
     "name": "Inspire Aesthetics",
+    "download": true,
     "domain": "",
     "account_prefix": "",
     "source": "api",
@@ -109,6 +113,7 @@
   },
   "burnout": {
     "name": "Burnout Brands",
+    "download": true,
     "domain": "",
     "account_prefix": "",
     "source": "api",
