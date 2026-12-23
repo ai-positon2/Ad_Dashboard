@@ -62,6 +62,37 @@ def test_a_dashboard_with_the_copy_check_hidden_has_no_copy_check_in_its_excel()
         assert "Copy check" not in wb.sheetnames
         assert all("Copy issues" not in [c.value for c in ws[1]] for ws in wb)
 
+def _pic(folder, name, size):
+    from PIL import Image
+    p = Path(folder) / name
+    Image.new("RGB", size, "#3366cc").save(p, "JPEG")
+    return p
+
+
+def test_each_ad_has_its_picture_in_its_own_row():
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "x.xlsx"
+        tall, wide = _pic(d, "tall.jpg", (570, 1010)), _pic(d, "wide.jpg", (570, 300))
+        meta = PAYLOAD["meta"]["ads"][0]
+        pay = dict(PAYLOAD, meta={"ads": [meta, dict(meta, id="m2"), dict(meta, id="m3"), dict(meta, id="m4", primary=["line"] * 25)]})
+        export_xlsx.write(pay, path, {("google", "1"): wide, ("meta", "m1"): tall, ("meta", "m3"): tall})
+        wb = load_workbook(path)
+        g, m = wb["Google"], wb["Meta"]
+        assert [c.value for c in m[1]][:3] == ["Ad ID", "Preview", "Ad name"] and [c.value for c in m["C"]][1] == "Static 1"
+        assert [c.value for c in m["B"]] == ["Preview", None, "No preview", None, "No preview"]    # said, not left blank
+        at = [(i.anchor._from.col, i.anchor._from.row, i.anchor.to.col, i.anchor.to.row, i.anchor.editAs) for i in m._images]
+        assert at == [(1, 1, 1, 1, "twoCell"), (1, 3, 1, 3, "twoCell")]                           # inside its own cell, and hidden with it by a filter
+        for ws in (g, m):
+            for i in ws._images:
+                a, row = i.anchor, ws.row_dimensions[i.anchor._from.row + 1].height
+                w, h = (a.to.colOff - a._from.colOff) / 9525, (a.to.rowOff - a._from.rowOff) / 9525
+                assert abs(w / h - i.width / i.height) < 0.01 and a.to.rowOff / 9525 * 0.75 <= row <= 409
+        assert m.row_dimensions[5].height >= 25 * 15                                                # a row with no picture still fits its text
+        assert "Preview" not in [c.value for c in wb["Copy check"][1]]
+        import zipfile
+        assert len([n for n in zipfile.ZipFile(path).namelist() if n.startswith("xl/media/")]) == 2  # the same picture is stored once
+
+
 if __name__ == "__main__":
     test_a_sheet_per_platform_and_a_row_per_issue()
     test_no_ad_strength_column_when_the_dashboard_hides_it()

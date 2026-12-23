@@ -30,6 +30,7 @@ import export_xlsx
 import gads_api
 import gpt_api
 import meta_api
+import previews
 import reddit_api
 
 ROOT = Path(__file__).parent
@@ -773,6 +774,12 @@ def attach_copy(payload, forced=False):
         print("  !", m)
 
 
+def page_html(payload):
+    template = (ROOT / "dashboard" / "template.html").read_text(encoding="utf-8").replace("__CLIENT__", CLIENT["name"])
+    blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return template.replace("/*__DATA__*/null", blob)
+
+
 def main():
     forced = gads_api.FORCE.is_set() or os.environ.get("GADS_FORCE") == "1"  # read before the Google pull clears it, so a Refresh reads Meta again too
     x, api_data = load_tables()
@@ -835,16 +842,19 @@ def main():
     payload["landing"], payload["landingError"] = build_landing(ads)
     attach_copy(payload, forced)
     DIST.mkdir(parents=True, exist_ok=True)
-    if CLIENT.get("download"):  # the ads as an Excel file, from the same data as the page
+    if CLIENT.get("download"):  # the ads as an Excel file, from the same data as the page, with a picture of each ad's preview
+        draft = DIST / "_export.html"  # the page as it will be, only for the pictures; the old one is served meanwhile
         try:
-            export_xlsx.write(payload, DIST / (export_xlsx.FILE + ".tmp"))
+            draft.write_text(page_html(payload), encoding="utf-8")
+            pics = previews.capture(draft, payload, DIST / "shots")
+            export_xlsx.write(payload, DIST / (export_xlsx.FILE + ".tmp"), pics)
             (DIST / (export_xlsx.FILE + ".tmp")).replace(DIST / export_xlsx.FILE)
             payload["download"] = export_xlsx.FILE
         except Exception as e:  # noqa: BLE001
             print(f"! Excel download failed ({e})")
-    template = (ROOT / "dashboard" / "template.html").read_text(encoding="utf-8").replace("__CLIENT__", CLIENT["name"])
-    blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    html = template.replace("/*__DATA__*/null", blob)
+        finally:
+            draft.unlink(missing_ok=True)
+    html = page_html(payload)
     DIST.mkdir(parents=True, exist_ok=True)
     tmp = DIST / "index.html.tmp"
     tmp.write_text(html, encoding="utf-8")

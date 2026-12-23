@@ -1,14 +1,24 @@
-"""The dashboard's ads as an Excel workbook (clients with `"download": true`): a sheet per platform with a row per ad,
-and a Copy check sheet with a row per issue. Built with each refresh, from the same data the page shows."""
+"""The dashboard's ads as an Excel workbook (clients with `"download": true`): a sheet per platform with a row per ad and a picture
+of its preview (previews.py), and a Copy check sheet with a row per issue. Built with each refresh, from the same data the page shows."""
+import math
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
 from openpyxl import Workbook
+from openpyxl.drawing.image import Image
+from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.units import pixels_to_EMU
+from openpyxl.writer.excel import ExcelWriter
 
 FILE = "ads.xlsx"
 HEAD_FILL = PatternFill("solid", fgColor="1F2937")
 HEAD_FONT = Font(bold=True, color="FFFFFF")
 WRAP = Alignment(wrap_text=True, vertical="top")
 MAX_CELL = 32000  # Excel's limit is 32,767 characters a cell
+PIC_COL, PIC_W, PIC_H, PIC_PAD = 46, 316, 430, 4  # the Preview column's width in characters (327 px), and the picture's largest size in it in px
+MAX_ROW_PT = 409  # Excel's tallest row
 
 
 def _lines(xs):
@@ -81,7 +91,43 @@ OTHER_COLS = [("Ad ID", 20), ("Ad name", 30), ("Status", 14), ("Campaign", 28), 
               ("Promo codes", 14), ("Offers in the copy", 24), ("Copy issues", 10)]
 
 
-def _sheet(wb, title, cols, rows):
+class Picture(Image):
+    """An ad's picture, stored under its own file name, so that ads with the same preview share one copy in the workbook."""
+    @property
+    def path(self):
+        return f"/xl/media/{Path(self.ref).stem}.{self.format}"
+
+
+class Writer(ExcelWriter):
+    def _write_images(self):
+        self._images = list({i.path: i for i in self._images}.values())
+        super()._write_images()
+
+
+def _text_height(values, cols):
+    """The height in points the row's text needs, wrapped to its columns: a row with a height of its own no longer grows by itself."""
+    lines = max((sum(max(1, math.ceil(len(x) / max(1, w - 1))) for x in str(v).split("\n")) for v, (_, w) in zip(values, cols) if v not in (None, "")), default=1)
+    return min(MAX_ROW_PT, 15 * lines + 2)
+
+
+def _add_pictures(ws, cols, pics):
+    """Put each row's picture in its Preview cell, tied to the cell so that it moves, sorts and is filtered out with its row."""
+    at = [c for c, _ in cols].index("Preview")
+    for n, pic in enumerate(pics, 2):
+        tall = _text_height([c.value for c in ws[n]], cols)
+        if pic:
+            img = Picture(str(pic))
+            k = min(PIC_W / img.width, PIC_H / img.height, 1)
+            w, h = round(img.width * k), round(img.height * k)
+            start = AnchorMarker(col=at, row=n - 1, colOff=pixels_to_EMU(PIC_PAD), rowOff=pixels_to_EMU(PIC_PAD))
+            end = AnchorMarker(col=at, row=n - 1, colOff=pixels_to_EMU(PIC_PAD + w), rowOff=pixels_to_EMU(PIC_PAD + h))
+            img.anchor = TwoCellAnchor(editAs="twoCell", _from=start, to=end)
+            ws.add_image(img)
+            tall = max(tall, (h + 2 * PIC_PAD) * 0.75)
+        ws.row_dimensions[n].height = tall
+
+
+def _sheet(wb, title, cols, rows, pics=None):
     ws = wb.create_sheet(title)
     ws.append([c for c, _ in cols])
     for cell in ws[1]:
@@ -95,11 +141,13 @@ def _sheet(wb, title, cols, rows):
             cell.alignment = WRAP
     ws.freeze_panes = "B2"
     ws.auto_filter.ref = ws.dimensions
+    if pics:
+        _add_pictures(ws, cols, pics)
     return ws
 
 
-def workbook(payload):
-    """The workbook for one dashboard payload."""
+def workbook(payload, pics=None):
+    """The workbook for one dashboard payload. `pics`: {(platform, ad id): picture file} from previews.capture; without any there is no Preview column."""
     wb = Workbook()
     wb.remove(wb.active)
     drop = set()  # columns this dashboard shows no part of, so none in its Excel either
@@ -120,8 +168,13 @@ def workbook(payload):
         if ads:
             plats.append((title, key, ads) + keep(cols, rows))
     issues = []
-    for title, _, ads, cols, rows in plats:
-        _sheet(wb, title, cols, rows(ads))
+    for title, key, ads, cols, rows in plats:
+        if pics:
+            mine = [pics.get(("google" if key == "g" else key, str(a.get("id")))) for a in ads]
+            _sheet(wb, title, cols[:1] + [("Preview", PIC_COL)] + cols[1:],
+                   (r[:1] + ["" if p else "No preview"] + r[1:] for r, p in zip(rows(ads), mine)), mine)
+        else:
+            _sheet(wb, title, cols, rows(ads))
         for a in ads:
             for i in (a.get("copy") or {}).get("issues") or []:
                 issues.append([title, str(a.get("id")), a.get("name") or a.get("campaign") or "", a.get("status") or ("Served" if a.get("served") else ""),
@@ -131,5 +184,7 @@ def workbook(payload):
     return wb
 
 
-def write(payload, path):
-    workbook(payload).save(path)
+def write(payload, path, pics=None):
+    wb = workbook(payload, pics)
+    with ZipFile(path, "w", ZIP_DEFLATED, allowZip64=True) as z:
+        Writer(wb, z).save()
