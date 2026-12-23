@@ -1,7 +1,7 @@
 <meta charset="utf-8">
 <title>__CLIENT__ Ad Previews</title>
 <script>/* light or dark: the choice made in the client portal's menu (same address, same saved setting), else the computer's */
-(()=>{const root=document.documentElement,dark=matchMedia("(prefers-color-scheme:dark)"),set=()=>{let t;try{t=localStorage.getItem("p2-theme")}catch(e){}root.dataset.theme=t==="light"||t==="dark"?t:dark.matches?"dark":"light"};
+(()=>{const root=document.documentElement,dark=matchMedia("(prefers-color-scheme:dark)"),set=()=>{let t;try{t=localStorage.getItem("p2-theme")}catch(e){}root.classList.add("flip");root.dataset.theme=t==="light"||t==="dark"?t:dark.matches?"dark":"light";root.offsetWidth;root.classList.remove("flip")};
 set();dark.addEventListener("change",set);addEventListener("storage",e=>{if(e.key==="p2-theme")set()})})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -637,6 +637,8 @@ dialog.sum::backdrop{background:rgb(10 12 16 / .6)}
 @keyframes grow{from{transform:scaleX(0)}}
 @keyframes dim{from{opacity:0}}
 @keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 45%,transparent)}70%,100%{box-shadow:0 0 0 7px transparent}}
+/* light to dark at once: without this each part fades on its own and the page is a mix of both for a second */
+.flip,.flip *,.flip ::before,.flip ::after{transition:none!important}
 @media (prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;scroll-behavior:auto!important}}
 </style>
 

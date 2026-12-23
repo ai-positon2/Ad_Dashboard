@@ -182,6 +182,11 @@ def test_the_choice_made_in_the_portal_wins_over_the_computers_setting(tmp_path,
         assert frame.evaluate(theme) == "dark"  # nobody chose: the computer decides
         page.evaluate("localStorage.setItem('p2-theme', 'light')")  # what the portal's switch does
         frame.wait_for_function("document.documentElement.dataset.theme === 'light'")
+        colours = """() => [...document.querySelectorAll('body *')].map(e => {
+            const c = getComputedStyle(e); return c.backgroundColor + c.color; })"""
+        at_once = frame.evaluate(colours)
+        page.wait_for_timeout(1500)
+        assert at_once == frame.evaluate(colours)  # the whole page changes together, no part fades in later
         page.reload()
         assert page.frames[1].evaluate(theme) == "light"
         b.close()
