@@ -20,8 +20,7 @@ STYLE = """#xshot{position:absolute;left:0;top:0;width:%dpx;box-sizing:border-bo
 #xshot>*{max-width:none!important;border-radius:0!important;box-shadow:none!important}
 #xshot .gq,#xshot .ga{display:none!important}""" % WIDTH  # ChatGPT: the ad, without the mock question above it
 
-# the page's own design (style#ui) is dropped first: only the ads' styles (style#adcss) reach a picture, so a redesign does not redraw them all
-SETUP = """css=>{const ui=document.getElementById('ui');if(ui)ui.remove();document.documentElement.dataset.theme='light';document.body.innerHTML='<div id="xshot"></div>';document.body.style.padding=0;
+SETUP = """css=>{document.body.innerHTML='<div id="xshot"></div>';document.body.style.padding=0;
 const s=document.createElement('style');s.textContent=css;document.head.append(s);
 return [...document.querySelectorAll('style')].map(x=>x.textContent).join('')}"""
 CARDS = "list=>list.map(([p,id])=>{try{return exportCard(p,id)||''}catch(e){return ''}})"
