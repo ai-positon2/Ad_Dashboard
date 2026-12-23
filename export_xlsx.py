@@ -1,5 +1,5 @@
 """The dashboard's ads as an Excel workbook (clients with `"download": true`): a sheet per platform with a row per ad and a picture
-of its preview (previews.py), and a Copy check sheet with a row per issue. Built with each refresh, from the same data the page shows."""
+of its preview (previews.py). Built with each refresh, from the same data the page shows. The copy check stays on the page: clients get this file."""
 import math
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -32,12 +32,6 @@ def _copy(ad):
     return (", ".join(x["code"] for x in p.get("codes") or []),
             _lines(sorted({o["text"] for o in p.get("offers") or []})),
             len(issues))
-
-
-def _issue_text(i):
-    word = i["text"][i["o"]:i["o"] + i["n"]]
-    fix = (" → " + " / ".join(i["fix"][:2])) if i.get("fix") else ""
-    return f'{i["kind"]}: "{word}"{fix}'
 
 
 def _google_rows(ads):
@@ -167,7 +161,6 @@ def workbook(payload, pics=None):
         ads = (payload.get(key) or {}).get("ads") or []
         if ads:
             plats.append((title, key, ads) + keep(cols, rows))
-    issues = []
     for title, key, ads, cols, rows in plats:
         if pics:
             mine = [pics.get(("google" if key == "g" else key, str(a.get("id")))) for a in ads]
@@ -175,12 +168,6 @@ def workbook(payload, pics=None):
                    (r[:1] + ["" if p else "No preview"] + r[1:] for r, p in zip(rows(ads), mine)), mine)
         else:
             _sheet(wb, title, cols, rows(ads))
-        for a in ads:
-            for i in (a.get("copy") or {}).get("issues") or []:
-                issues.append([title, str(a.get("id")), a.get("name") or a.get("campaign") or "", a.get("status") or ("Served" if a.get("served") else ""),
-                               i["field"], _issue_text(i), i.get("msg") or "", i["text"]])
-    if not payload.get("hideCopyCheck"):
-        _sheet(wb, "Copy check", [("Platform", 10), ("Ad ID", 20), ("Ad", 30), ("Status", 12), ("Field", 16), ("Issue", 34), ("Why", 50), ("Text", 70)], issues)
     return wb
 
 

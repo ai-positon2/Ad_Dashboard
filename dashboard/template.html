@@ -1410,7 +1410,7 @@ function exportCard(plat,id){
   return serp(ad,all.find(c=>!c.cat||c.cat==="TEXT")||all[0],"mobile");
 }
 if(DATA.download){const a=$("#dlBtn");a.href=DATA.download;a.download=`${DATA.client} ads ${String(DATA.builtAt).slice(0,10)}.xlsx`;
-  a.title=`Every ad on every platform, with a picture of each${DATA.hideCopyCheck?"":" and its copy check"}, as built ${DATA.builtAt}`;a.hidden=false}
+  a.title=`Every ad on every platform, with a picture of each, as built ${DATA.builtAt}`;a.hidden=false}
 $("#sumBtn").addEventListener("click",()=>{sumState.account=state.account;renderSummary();const d=$("#sumDlg");if(!d.open)d.showModal()});
 $("#sumDlg").addEventListener("click",e=>{
   if(e.target.id==="sumDlg"||e.target.closest("#sumClose")){$("#sumDlg").close();return}

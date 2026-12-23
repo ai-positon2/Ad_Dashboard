@@ -1,4 +1,4 @@
-"""export_xlsx.py: a sheet per platform with a row per ad, and a Copy check sheet with a row per issue.
+"""export_xlsx.py: a sheet per platform with a row per ad, and no copy check sheet.
 
     python tests/test_export_xlsx.py      (or pytest)
 """
@@ -28,19 +28,17 @@ PAYLOAD = {
 }
 
 
-def test_a_sheet_per_platform_and_a_row_per_issue():
+def test_a_sheet_per_platform_and_no_copy_check_sheet():
     path = Path(tempfile.mkdtemp()) / "ads.xlsx"
     export_xlsx.write(PAYLOAD, path)
     wb = load_workbook(path)
-    assert wb.sheetnames == ["Google", "Meta", "Copy check"]                     # an empty platform gets no sheet
+    assert wb.sheetnames == ["Google", "Meta"]                                   # an empty platform gets no sheet, and the copy check is only on the page
     g = {h.value: c.value for h, c in zip(wb["Google"][1], wb["Google"][2])}
     assert (g["Headlines"], g["Sitelinks"], g["Promotion assets"], g["Offers in the copy"], g["Served"]) == (
         "Acme Cream\nGet 20% Off", "Shop | All products", "15% off the kit", "Get 20% Off", "Yes")
     m = {h.value: c.value for h, c in zip(wb["Meta"][1], wb["Meta"][2])}
     assert (m["Status"], m["Promo codes"], m["Creative setup off"], m["Advantage+ enhancements on"], m["Placements"], m["Copy issues"]) == (
         "PAUSED", "GLOW20", "Site links", "Add music", "Automatic", 1)
-    issue = [c.value for c in wb["Copy check"][2]]
-    assert issue[:6] == ["Meta", "m1", "Static 1", "PAUSED", "Headline", 'Spelling: "Subsribe" → Subscribe']
 
 
 def test_no_ad_strength_column_when_the_dashboard_hides_it():
@@ -53,13 +51,12 @@ def test_no_ad_strength_column_when_the_dashboard_hides_it():
 
 
 
-def test_a_dashboard_with_the_copy_check_hidden_has_no_copy_check_in_its_excel():
+def test_a_dashboard_with_the_copy_check_hidden_has_no_copy_issues_column():
     from openpyxl import load_workbook
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "x.xlsx"
         export_xlsx.write(dict(PAYLOAD, hideCopyCheck=True), path)
         wb = load_workbook(path)
-        assert "Copy check" not in wb.sheetnames
         assert all("Copy issues" not in [c.value for c in ws[1]] for ws in wb)
 
 def _pic(folder, name, size):
@@ -88,12 +85,11 @@ def test_each_ad_has_its_picture_in_its_own_row():
                 w, h = (a.to.colOff - a._from.colOff) / 9525, (a.to.rowOff - a._from.rowOff) / 9525
                 assert abs(w / h - i.width / i.height) < 0.01 and a.to.rowOff / 9525 * 0.75 <= row <= 409
         assert m.row_dimensions[5].height >= 25 * 15                                                # a row with no picture still fits its text
-        assert "Preview" not in [c.value for c in wb["Copy check"][1]]
         import zipfile
         assert len([n for n in zipfile.ZipFile(path).namelist() if n.startswith("xl/media/")]) == 2  # the same picture is stored once
 
 
 if __name__ == "__main__":
-    test_a_sheet_per_platform_and_a_row_per_issue()
+    test_a_sheet_per_platform_and_no_copy_check_sheet()
     test_no_ad_strength_column_when_the_dashboard_hides_it()
     print("ok")
