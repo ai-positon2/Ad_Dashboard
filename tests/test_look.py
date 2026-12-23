@@ -165,3 +165,23 @@ def test_an_empty_list_says_why_and_offers_the_way_out(tmp_path, browser_ok):  #
         assert items.count() == n and page.input_value("#f-q") == ""
         b.close()
     assert not errors
+
+
+def test_the_choice_made_in_the_portal_wins_over_the_computers_setting(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    body = tp.site(tmp_path, data()).read_text(encoding="utf-8")
+    with sync_playwright() as p:
+        b = chromium(p)
+        cx = b.new_context(color_scheme="dark")
+        cx.route("https://portal.test/**", lambda r: r.fulfill(
+            body=body if r.request.url.endswith("/dash") else '<iframe src="/dash"></iframe>', content_type="text/html"))
+        page = cx.new_page()
+        page.goto("https://portal.test/")
+        frame = page.frames[1]
+        theme = "() => document.documentElement.dataset.theme"
+        assert frame.evaluate(theme) == "dark"  # nobody chose: the computer decides
+        page.evaluate("localStorage.setItem('p2-theme', 'light')")  # what the portal's switch does
+        frame.wait_for_function("document.documentElement.dataset.theme === 'light'")
+        page.reload()
+        assert page.frames[1].evaluate(theme) == "light"
+        b.close()

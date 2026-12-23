@@ -1,5 +1,8 @@
 <meta charset="utf-8">
 <title>__CLIENT__ Ad Previews</title>
+<script>/* light or dark: the choice made in the client portal's menu (same address, same saved setting), else the computer's */
+(()=>{const root=document.documentElement,dark=matchMedia("(prefers-color-scheme:dark)"),set=()=>{let t;try{t=localStorage.getItem("p2-theme")}catch(e){}root.dataset.theme=t==="light"||t==="dark"?t:dark.matches?"dark":"light"};
+set();dark.addEventListener("change",set);addEventListener("storage",e=>{if(e.key==="p2-theme")set()})})()</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -1665,8 +1668,7 @@ $("#sumDlg").addEventListener("click",e=>{
 });
 /* ---------- the look's moving parts: they watch the page being drawn and never decide what it shows ---------- */
 (()=>{
-  const root=document.documentElement,calm=matchMedia("(prefers-reduced-motion:reduce)"),dark=matchMedia("(prefers-color-scheme:dark)");
-  const theme=()=>{root.dataset.theme=dark.matches?"dark":"light"};theme();dark.addEventListener("change",theme);
+  const root=document.documentElement,calm=matchMedia("(prefers-reduced-motion:reduce)");
   const ease="cubic-bezier(.2,.8,.2,1)",ran=(el,frames,o)=>{try{el.animate(frames,o)}catch(e){}};
   const keyOf=s=>s.id?"#"+s.id:`[data-key="${s.dataset.key}"]`;
   const chosen='[aria-pressed="true"]',current='#list .item[aria-current="true"]';
