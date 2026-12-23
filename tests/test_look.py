@@ -6,7 +6,7 @@ import previews
 import test_previews as tp
 from test_previews import browser_ok  # noqa: F401
 
-PARTS = [".top h1", "#f-plat", "#fresh", "#sumBtn", "#f-account", "#f-kind", "#f-mstat", "#f-campaign", "#f-q", "#list", "#detail", ".stage"]
+PARTS = [".top h1", "#f-plat", "#fresh", "#sumBtn", "#f-account", "#f-kind", "#f-mstat", "#f-campaign", "#f-q", "#list", "#detail"]
 WHERE = "l=>l.map(s=>{const e=document.querySelector(s),r=e&&e.getBoundingClientRect();return r&&r.width?[r.left,r.top,r.width]:null})"
 
 
@@ -99,5 +99,36 @@ def test_refresh_is_a_button_of_its_own_on_every_platform(tmp_path, browser_ok):
         for plat in ("google", "meta", "reddit", "gpt"):
             page.click(f'#f-plat [data-v="{plat}"]')
             assert page.is_visible(".topbtns #refBtn") and page.evaluate("document.getElementById('refBtn').href") == url + "api/rebuild", plat
-            assert "Refresh" not in page.inner_text("#fresh") and page.locator(f'#f-plat [data-v="{plat}"] svg.{plat}').count() == 1
+            assert "Refresh" not in page.inner_text("#fresh") and page.locator(f'#f-plat [data-v="{plat}"] svg.logo-{plat}').count() == 1
         b.close()
+
+
+def test_the_top_of_an_ad_shows_its_facts_links_and_copies_the_id(tmp_path, browser_ok):  # noqa: F811
+    from playwright.sync_api import sync_playwright
+    d = data()
+    d["meta"]["ads"][0].update(active=False, why="Campaign paused", created="2026-10-27", link="https://x.test/go", igPermalink="https://instagram.test/p/1")
+    html, url = tp.site(tmp_path, d).read_text(encoding="utf-8"), "https://dash.test/x/"
+    with sync_playwright() as p:
+        b = chromium(p)
+        ctx = b.new_context(permissions=["clipboard-read", "clipboard-write"])
+        page, errors = ctx.new_page(), []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route("**/*", lambda r: r.fulfill(body=html, content_type="text/html") if r.request.url.split("#")[0] == url else r.abort())
+        page.goto(url)
+        for plat in ("google", "reddit", "gpt", "meta"):
+            page.click(f'#f-plat [data-v="{plat}"]')
+            page.click("#list .item >> nth=0")
+            assert page.locator(f".adhead .hlogo svg.logo-{plat}").count() == 1, plat
+            assert page.locator(".adhead .fact").count() >= 2 and page.inner_text(".adhead h2") and page.inner_text(".adhead .note"), plat
+            assert "undefined" not in page.inner_text(".adhead"), plat
+        page.click('#f-mstat [data-v="All"]')
+        first = d["meta"]["ads"][0]
+        page.click(f'#list .item[data-id="meta:{first["id"]}"]')
+        facts = page.inner_text(".adhead .facts")
+        assert "Not running" in facts and "Campaign paused" in facts and "27 Oct 2026" in facts and str(first["id"]) in facts
+        assert page.eval_on_selector_all(".adhead .hbtn", "l=>l.map(a=>[a.innerText.trim(),a.href])") == [["Landing page", "https://x.test/go"], ["On Instagram", "https://instagram.test/p/1"]]
+        page.click(".fid")
+        page.wait_for_function("document.querySelector('.fid .cl').textContent==='Copied'")
+        assert page.evaluate("navigator.clipboard.readText()") == str(first["id"])
+        b.close()
+    assert not errors
