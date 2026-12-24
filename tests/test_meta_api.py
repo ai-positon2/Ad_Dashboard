@@ -360,7 +360,7 @@ def test_a_page_the_outgoing_release_saves_during_a_deploy_is_built_again(tmp_pa
     assert site.next_build > 0
 
 
-def test_every_running_ad_is_read_even_past_the_cap_that_holds_for_the_ads_not_running():
+def test_every_ad_switched_on_is_read_even_past_the_cap_that_holds_for_the_paused_ones():
     import meta_api as m
     calls = []
 
@@ -368,13 +368,15 @@ def test_every_running_ad_is_read_even_past_the_cap_that_holds_for_the_ads_not_r
         def pages(self, path, params, limit=300):
             st = json.loads(params["effective_status"])
             calls.append((st, limit))
-            n = 450 if st == ["ACTIVE"] else 400
-            return [{"id": ("a%d" if st == ["ACTIVE"] else "p%d") % i, "effective_status": st[0]} for i in range(n)][:limit]
+            on = st == m.SWITCHED_ON
+            n = 265 if on else 400
+            return [{"id": ("a%d" if on else "p%d") % i, "effective_status": "ADSET_PAUSED" if on else st[0]} for i in range(n)][:limit]
 
     log = []
     ads = m.read_all_ads(Api(), "act_1", "id", log)
-    running = [a for a in ads if a["effective_status"] == "ACTIVE"]
-    assert len(running) == 450 and len(ads) - len(running) == m.MAX_ADS == 300     # 450 running ads read in full; the others stop at 300
-    assert calls[0][0] == ["ACTIVE"] and "ACTIVE" not in calls[1][0] and "CAMPAIGN_PAUSED" in calls[1][0] and "ARCHIVED" not in calls[1][0]
-    assert len(log) == 1 and "not running" in log[0]                               # only the cut-off is announced
+    on = [a for a in ads if a["id"].startswith("a")]
+    assert len(on) == 265 and len(ads) - len(on) == m.MAX_ADS == 300               # all 265 switched-on ads read; the paused ones stop at 300
+    assert set(calls[0][0]) == {"ACTIVE", "ADSET_PAUSED", "CAMPAIGN_PAUSED"} and calls[0][1] == m.MAX_ACTIVE_ADS
+    assert "PAUSED" in calls[1][0] and not {"ACTIVE", "ADSET_PAUSED", "CAMPAIGN_PAUSED", "ARCHIVED"} & set(calls[1][0])
+    assert len(log) == 1 and "paused ads" in log[0]                                # only the cut-off is announced
     assert len({a["id"] for a in ads}) == len(ads)
