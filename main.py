@@ -164,6 +164,22 @@ DEFAULT_SITE = SITES[0]
 BY_SLUG = {s.slug: s for s in SITES if s.slug}
 
 
+def reap_orphans():
+    """Clear finished processes whose parent has gone, and return how many. Each build opens Chromium for the ad pictures, and its helpers outlive the build. In the
+    container this program is process 1, so they become its children, and each one kept a process slot until every build failed with "can't start new thread" (25 Dec 2026).
+    Call it only when no build is running: it would take a running build's exit code, and subprocess would then report a failed build as a good one."""
+    n = 0
+    while hasattr(os, "WNOHANG"):  # not on Windows
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:  # no children at all
+            break
+        if pid == 0:  # the ones left are still running
+            break
+        n += 1
+    return n
+
+
 def rebuild_loop():
     for s in SITES:
         s.schedule_first_build()
@@ -172,7 +188,9 @@ def rebuild_loop():
             if s.rebuild_now.is_set() or time.time() >= s.next_build:
                 s.rebuild_now.clear()
                 s.run_build()
+                reap_orphans()
                 s.next_build = time.time() + REBUILD_HOURS * 3600
+        reap_orphans()  # helpers that took a moment longer to finish
         wake.wait(30)
         wake.clear()
 
@@ -318,6 +336,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                       ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
                       ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
     site = DEFAULT_SITE
+    timeout = 300  # seconds: without it, a connection that goes quiet keeps its thread for good
 
     # ------------------------------------------------------------- routing
     def _route(self):
