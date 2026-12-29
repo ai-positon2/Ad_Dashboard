@@ -59,6 +59,16 @@ def test_without_languagetool_only_the_checks_made_here_run():
     assert [(i["kind"], i["text"][i["o"]:i["o"] + i["n"]], i["fix"]) for i in got["issues"]] == [("Punctuation", "!!", ["!"]), ("Punctuation", "..", ["."])]   # ® and ™ mixed is not flagged
 
 
+def test_a_sitelink_sentence_over_two_lines_is_read_as_one():
+    import build
+    links = [{"x": "FAQs", "l": ["Find All the Answers to Your FAQs,", "and Shop for Soteri Skin Today."]}, {"x": "Shop", "l": ["Check Out Our Products and Find the", "One that Works Best for Your Skin."]},
+             {"x": "Results", "l": []}, {"x": "about us", "l": ["our story", None]}]
+    got = build.copy_fields({"ads": [{"id": 1, "ext": {"sitelinks": links}}]})["g:1"]
+    assert got == [("Sitelink", t) for t in ("FAQs", "Find All the Answers to Your FAQs, and Shop for Soteri Skin Today.", "Shop", "Check Out Our Products and Find the", "One that Works Best for Your Skin.",
+                                             "Results", "about us", "our story")]             # a title is never joined, nor a first line; lines that start a sentence stay apart
+    assert links[0]["l"] == ["Find All the Answers to Your FAQs,", "and Shop for Soteri Skin Today."]  # the preview still shows two lines
+
+
 def test_promo_codes_and_offers_are_read_from_the_copy():
     p = copy_check.promos([("Headline", "Subscribe and Save 15%"), ("Primary text", "Use code GLOW20 at checkout for 20% off, plus free shipping."),
                            ("Description", "Enter the code at checkout"), ("Card headline", "Code red skin? We can help")])

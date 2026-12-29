@@ -737,13 +737,25 @@ def build_landing(ads):
     return {"columns": LANDING_COLS, "rows": out, "pulledAt": datetime.now().strftime("%Y-%m-%d %H:%M")}, ""
 
 
+def sitelink_texts(s):
+    """A sitelink's words for the copy check: its title, then its description lines. A line that starts with a small letter carries on the sentence
+    of the line above ("Find the answers to your FAQs," / "and shop today."), so the two are read as one; on its own it was flagged for the small letter."""
+    out = []
+    for t in (str(x).strip() for x in s.get("l") or [] if x):
+        if out and t[:1].islower():
+            out[-1] += " " + t
+        elif t:
+            out.append(t)
+    return [s.get("x")] + out
+
+
 def copy_fields(payload):
     """{key: [(field, text)]}: every ad's words, per platform, for the copy check. Keys match what attach_copy writes back to."""
     out = {}
     for a in payload["ads"]:
         e = a.get("ext") or {}
         out["g:" + str(a["id"])] = ([("Headline", t) for t in a.get("headlines") or []] + [("Long headline", t) for t in a.get("longHeadlines") or []]
-                                   + [("Description", t) for t in a.get("descriptions") or []] + [("Sitelink", t) for s in e.get("sitelinks") or [] for t in [s.get("x")] + list(s.get("l") or [])]
+                                   + [("Description", t) for t in a.get("descriptions") or []] + [("Sitelink", t) for s in e.get("sitelinks") or [] for t in sitelink_texts(s)]
                                    + [("Callout", t) for t in e.get("callouts") or []] + [("Promotion", p.get("x")) for p in e.get("promotions") or []])
     for a in (payload.get("meta") or {}).get("ads") or []:
         out["m:" + a["id"]] = ([("Primary text", t) for t in a["primary"]] + [("Headline", t) for t in a["headline"]] + [("Description", t) for t in a["description"]]
